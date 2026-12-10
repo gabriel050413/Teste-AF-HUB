@@ -16,6 +16,7 @@ const APELIDOS = { vermelho: "renzo_isaak", ri: "renzo_isaak", renzo_isaak: "ren
 const ARMADURA = [["protection", 4], ["unbreaking", 3], ["mending", 1]];
 const ESPADA = [["sharpness", 5], ["fire_aspect", 2], ["looting", 3], ["knockback", 2], ["unbreaking", 3], ["mending", 1]];
 const KITS = {
+  bipe: { nome: "Bipe", time: "renzo_isaak", pos: { x: -11, y: 5, z: 9 }, itens: [] },   // sem item inicial
   isaak: { nome: "Isaak", time: "renzo_isaak", pos: { x: -8, y: 5, z: 8 }, itens: [
     ["elytra", 1, "Elytra do Isaak", [["unbreaking", 3], ["mending", 1]]],
     ["firework_rocket", 64, "Foguetes do Isaak", []],
@@ -312,7 +313,7 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
     P("af:estado", "aguardando"); P("af:restante", TIMER_SEGUNDOS); world.gameRules.pvp = false; removerBarras();
     avisarTodos("§7O timer de PvP foi resetado. Aperte o botão no spawn para começar.");
   } else if (ev.id === "af:reparar") reparar();
-  else if (ev.id === "af:resetar_kit") {   // /scriptevent af:resetar_kit <isaak|renzo|gabriel|heitor|todos>
+  else if (ev.id === "af:resetar_kit") {   // /scriptevent af:resetar_kit <bipe|isaak|renzo|gabriel|heitor|todos>
     const alvo = ev.message.trim().toLowerCase();
     for (const chave of Object.keys(KITS)) if (alvo === "todos" || alvo === chave) {
       P("af:kit:" + chave, undefined);

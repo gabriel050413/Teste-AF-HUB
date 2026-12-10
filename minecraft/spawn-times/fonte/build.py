@@ -12,7 +12,7 @@ def outward(dx, dz):
     return 3 if dz > 0 else 2
 
 # (x, z, kit) - lado esquerdo: time Renzo & Isaak, lado direito: time Gabriel & Heitor
-KITS = [(-8, 8, "isaak"), (-5, 9, "renzo"), (5, 9, "gabriel"), (8, 8, "heitor")]
+KITS = [(-11, 9, "bipe"), (-8, 8, "isaak"), (-5, 9, "renzo"), (5, 9, "gabriel"), (8, 8, "heitor")]
 SIGN_Y = 4
 
 def build():

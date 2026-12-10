@@ -14,6 +14,7 @@
 
 | Personagem | Time | Kit |
 |---|---|---|
+| Bipe | Renzo & Isaak | Sem item inicial |
 | Isaak | Renzo & Isaak | Elytra (Inquebrável III, Remendo), 64 foguetes, capacete de diamante (Proteção IV, Inquebrável III, Remendo, Respiração III, Afinidade Aquática) |
 | Renzo | Renzo & Isaak | Peitoral de netherite (Proteção IV, Inquebrável III, Remendo, Espinhos III), escudo (Inquebrável III, Remendo), espada de netherite (Afiação V, Aspecto Flamejante II, Pilhagem III, Repulsão II, Inquebrável III, Remendo) |
 | Gabriel | Gabriel & Heitor | Picareta de netherite (Eficiência V, Fortuna III, Inquebrável III, Remendo), botas de netherite (Proteção IV, Peso Pena IV, Passos Profundos III, Velocidade das Almas III, Espinhos III, Inquebrável III, Remendo), espada de netherite (igual à do Renzo) |
@@ -29,7 +30,7 @@
 
 ## Comandos de admin (precisam de cheats/operador)
 - `/scriptevent af:time <jogador> <ri|gh>`: troca o time de um jogador (ri = Renzo & Isaak, gh = Gabriel & Heitor).
-- `/scriptevent af:resetar_kit <isaak|renzo|gabriel|heitor|todos>`: libera um kit para ser pego de novo.
+- `/scriptevent af:resetar_kit <bipe|isaak|renzo|gabriel|heitor|todos>`: libera um kit para ser pego de novo.
 - `/scriptevent af:resetar_timer`: desliga o PvP e reativa o botão.
 - `/scriptevent af:reparar`: restaura o spawn na hora.
 
