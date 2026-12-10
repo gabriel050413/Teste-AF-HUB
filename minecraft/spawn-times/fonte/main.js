@@ -1,5 +1,5 @@
 // Spawn AF: times, timer de PvP, spawn indestrutivel e proibicao de repetidores.
-import { world, system, GameMode, BlockTypes } from "@minecraft/server";
+import { world, system, GameMode, BlockTypes, ItemStack, EnchantmentTypes } from "@minecraft/server";
 
 // ---------------- configuracao ----------------
 const TIMER_SEGUNDOS = 3600;            // 1 hora sem PvP depois de apertar o botao
@@ -7,9 +7,77 @@ const REPARO_TICKS = 2400;              // reconstroi o spawn a cada 2 minutos (
 const ITENS_PROIBIDOS = new Set(["minecraft:repeater"]);
 const BLOCOS_PROIBIDOS = new Set(["minecraft:powered_repeater", "minecraft:unpowered_repeater"]);
 const TIMES = {
-  vermelho: { tag: "time_vermelho", cor: "§c", nome: "VERMELHO" },
-  azul: { tag: "time_azul", cor: "§9", nome: "AZUL" },
+  renzo_isaak: { tag: "time_renzo_isaak", cor: "§c", nome: "RENZO & ISAAK" },
+  gabriel_heitor: { tag: "time_gabriel_heitor", cor: "§9", nome: "GABRIEL & HEITOR" },
 };
+const APELIDOS = { vermelho: "renzo_isaak", ri: "renzo_isaak", renzo_isaak: "renzo_isaak", azul: "gabriel_heitor", gh: "gabriel_heitor", gabriel_heitor: "gabriel_heitor" };
+
+// ---------------- kits ("melhor do jogo" = melhor material + melhores encantamentos compativeis) ----------------
+const ARMADURA = [["protection", 4], ["unbreaking", 3], ["mending", 1]];
+const ESPADA = [["sharpness", 5], ["fire_aspect", 2], ["looting", 3], ["knockback", 2], ["unbreaking", 3], ["mending", 1]];
+const KITS = {
+  isaak: { nome: "Isaak", time: "renzo_isaak", pos: { x: -8, y: 5, z: 8 }, itens: [
+    ["elytra", 1, "Elytra do Isaak", [["unbreaking", 3], ["mending", 1]]],
+    ["firework_rocket", 64, "Foguetes do Isaak", []],
+    ["diamond_helmet", 1, "Capacete do Isaak", [...ARMADURA, ["respiration", 3], ["aqua_affinity", 1]]],
+  ] },
+  renzo: { nome: "Renzo", time: "renzo_isaak", pos: { x: -5, y: 5, z: 9 }, itens: [
+    ["netherite_chestplate", 1, "Peitoral do Renzo", [...ARMADURA, ["thorns", 3]]],
+    ["shield", 1, "Escudo do Renzo", [["unbreaking", 3], ["mending", 1]]],
+    ["netherite_sword", 1, "Espada do Renzo", ESPADA],
+  ] },
+  gabriel: { nome: "Gabriel", time: "gabriel_heitor", pos: { x: 5, y: 5, z: 9 }, itens: [
+    ["netherite_pickaxe", 1, "Picareta do Gabriel", [["efficiency", 5], ["fortune", 3], ["unbreaking", 3], ["mending", 1]]],
+    ["netherite_boots", 1, "Botas do Gabriel", [...ARMADURA, ["feather_falling", 4], ["depth_strider", 3], ["soul_speed", 3], ["thorns", 3]]],
+    ["netherite_sword", 1, "Espada do Gabriel", ESPADA],
+  ] },
+  heitor: { nome: "Heitor", time: "gabriel_heitor", pos: { x: 8, y: 5, z: 8 }, itens: [
+    ["trident", 1, "Tridente do Heitor", [["impaling", 5], ["loyalty", 3], ["channeling", 1], ["unbreaking", 3], ["mending", 1]]],
+    ["netherite_leggings", 1, "Calça do Heitor", [...ARMADURA, ["swift_sneak", 3], ["thorns", 3]]],
+  ] },
+};
+function criarItem([id, qtd, nome, encs]) {
+  const it = new ItemStack("minecraft:" + id, qtd);
+  if (nome) it.nameTag = "§6" + nome;
+  const ench = it.getComponent("minecraft:enchantable");
+  if (ench) for (const [e, nivel] of encs) {
+    try { ench.addEnchantment({ type: EnchantmentTypes.get(e), level: nivel }); } catch (err) { console.warn(`[AF] encantamento ${e} em ${id}: ${err}`); }
+  }
+  return it;
+}
+function darKit(p, chave) {
+  const kit = KITS[chave];
+  const inv = p.getComponent("minecraft:inventory").container;
+  for (const def of kit.itens) {
+    const sobra = inv.addItem(criarItem(def));
+    if (sobra) p.dimension.spawnItem(sobra, p.location);
+  }
+}
+function escolherKit(p, chave) {
+  const kit = KITS[chave];
+  const dono = P("af:kit:" + chave);
+  if (dono) { p.sendMessage(`§cO kit do ${kit.nome} já foi pego por ${dono}.`); return; }
+  if (P("af:kitdo:" + p.id)) { p.sendMessage("§cVocê já escolheu seu personagem."); return; }
+  P("af:kit:" + chave, p.name); P("af:kitdo:" + p.id, chave);   // grava antes de entregar: nao da para pegar 2x
+  definirTime(p, kit.time);
+  darKit(p, chave);
+  const t = TIMES[kit.time];
+  p.onScreenDisplay.setTitle(`${t.cor}${kit.nome}`, { subtitle: `§7Time ${t.cor}${t.nome}`, fadeInDuration: 10, stayDuration: 60, fadeOutDuration: 20 });
+  p.playSound("random.levelup");
+  avisarTodos(`${t.cor}${p.name} §7é o ${t.cor}${kit.nome}§7 do time ${t.cor}${t.nome}`);
+}
+function escreverPlacas(o) {
+  for (const [chave, kit] of Object.entries(KITS)) {
+    const t = TIMES[kit.time];
+    try {
+      const b = overworld().getBlock({ x: o.x + kit.pos.x, y: o.y + 4, z: o.z + kit.pos.z + 1 });
+      const placa = b?.getComponent("minecraft:sign");
+      if (!placa) continue;
+      placa.setText(`§l${kit.nome}\n§r${t.cor}${t.nome}\n§8aperte o botão\n§8em cima`);
+      placa.setWaxed(true);
+    } catch (e) { console.warn("[AF] placa " + chave + ": " + e); }
+  }
+}
 // regiao protegida, relativa a origem do spawn
 const REG = { x1: -23, y1: -4, z1: -23, x2: 23, y2: 30, z2: 25 };
 const BOTAO = { x: 0, y: 5, z: 0 };
@@ -48,6 +116,7 @@ function tentarConstruir() {
     if (!cmd(`execute positioned ${o.x} ${o.y} ${o.z} run function af/construir`)) return;
     P("af:origem", JSON.stringify(o));
     P("af:construido", true);
+    escreverPlacas(o);
     cmd(`structure save af_spawn ${o.x + REG.x1} ${o.y + REG.y1} ${o.z + REG.z1} ${o.x + REG.x2} ${o.y + REG.y2} ${o.z + REG.z2} false disk true`);
     const sp = absoluto(o, SPAWN_REL);
     world.setDefaultSpawnLocation(sp);
@@ -55,7 +124,7 @@ function tentarConstruir() {
     for (const q of world.getAllPlayers()) {
       if (q.dimension.id === "minecraft:overworld") q.teleport(sp, { facingLocation: absoluto(o, { x: 0, y: 4, z: 0 }) });
     }
-    avisarTodos("§d✦ Spawn construído! §7Aperte o §ebotão§7 na fonte central para iniciar 1 hora sem PvP.");
+    avisarTodos("§d✦ Spawn construído! §7Escolha seu §epersonagem§7 nos botões com placas e aperte o botão da §efonte§7 para iniciar 1 hora sem PvP.");
     return;
   }
 }
@@ -133,11 +202,7 @@ function aplicarNome(p) {
 }
 world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
   if (!timeDe(player)) {
-    const n = contarTimes();
-    const t = n.vermelho < n.azul ? "vermelho" : n.azul < n.vermelho ? "azul" : (Math.random() < 0.5 ? "vermelho" : "azul");
-    definirTime(player, t);
-    player.onScreenDisplay.setTitle(`${TIMES[t].cor}Time ${TIMES[t].nome}`, { subtitle: "§7Você não pode atacar seus aliados", fadeInDuration: 10, stayDuration: 60, fadeOutDuration: 20 });
-    avisarTodos(`${TIMES[t].cor}${player.name} §7entrou no time ${TIMES[t].cor}${TIMES[t].nome}`);
+    player.onScreenDisplay.setTitle("§dEscolha seu personagem", { subtitle: "§7Aperte o botão com o seu nome no spawn", fadeInDuration: 10, stayDuration: 80, fadeOutDuration: 20 });
   } else aplicarNome(player);
   if (initialSpawn) esperaSpawn.set(player.id, 0);
 });
@@ -157,8 +222,12 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
 world.afterEvents.buttonPush.subscribe((ev) => {
   const o = origem(); if (!o) return;
   const b = ev.block.location, alvo = absoluto(o, BOTAO);
-  if (b.x !== alvo.x || b.y !== alvo.y || b.z !== alvo.z) return;
   const quem = ev.source?.typeId === "minecraft:player" ? ev.source : undefined;
+  for (const [chave, kit] of Object.entries(KITS)) {
+    const k = absoluto(o, kit.pos);
+    if (b.x === k.x && b.y === k.y && b.z === k.z) { if (quem) escolherKit(quem, chave); return; }
+  }
+  if (b.x !== alvo.x || b.y !== alvo.y || b.z !== alvo.z) return;
   const e = estado();
   if (e === "aguardando") {
     P("af:estado", "contando"); P("af:restante", TIMER_SEGUNDOS);
@@ -233,15 +302,24 @@ function varrerInventarios() {
 // ---------------- comandos de admin (/scriptevent, precisa de operador) ----------------
 system.afterEvents.scriptEventReceive.subscribe((ev) => {
   const src = ev.sourceEntity;
-  if (ev.id === "af:time") {               // /scriptevent af:time <jogador> <vermelho|azul>
-    const [nome, t] = ev.message.trim().split(/\s+/);
+  if (ev.id === "af:time") {               // /scriptevent af:time <jogador> <ri|gh>
+    const [nome, a] = ev.message.trim().split(/\s+/);
+    const t = APELIDOS[(a ?? "").toLowerCase()];
     const p = world.getAllPlayers().find((x) => x.name.toLowerCase() === (nome ?? "").toLowerCase());
     if (p && TIMES[t]) { definirTime(p, t); avisarTodos(`${TIMES[t].cor}${p.name} §7agora é do time ${TIMES[t].cor}${TIMES[t].nome}`); }
-    else src?.sendMessage?.("§cUso: /scriptevent af:time <jogador> <vermelho|azul>");
+    else src?.sendMessage?.("§cUso: /scriptevent af:time <jogador> <ri|gh>");
   } else if (ev.id === "af:resetar_timer") { // volta para o estado inicial (PvP desligado, botao ativo)
     P("af:estado", "aguardando"); P("af:restante", TIMER_SEGUNDOS); world.gameRules.pvp = false; removerBarras();
     avisarTodos("§7O timer de PvP foi resetado. Aperte o botão no spawn para começar.");
   } else if (ev.id === "af:reparar") reparar();
+  else if (ev.id === "af:resetar_kit") {   // /scriptevent af:resetar_kit <isaak|renzo|gabriel|heitor|todos>
+    const alvo = ev.message.trim().toLowerCase();
+    for (const chave of Object.keys(KITS)) if (alvo === "todos" || alvo === chave) {
+      P("af:kit:" + chave, undefined);
+      for (const id of world.getDynamicPropertyIds()) if (id.startsWith("af:kitdo:") && P(id) === chave) P(id, undefined);
+    }
+    avisarTodos(`§7Kit(s) liberado(s) de novo: §e${alvo}`);
+  }
 });
 
 // ---------------- loops ----------------

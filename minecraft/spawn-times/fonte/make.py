@@ -12,7 +12,7 @@ for y0 in range(0, 42, 14):
 for rep in ("air", "water", "lava", "flowing_water"):
     cmds.append(f"fill ~-{A} ~-8 ~-{A} ~{A} ~-2 ~{A+2} dirt replace {rep}")
 cmds.append(f"fill ~-{A} ~-1 ~-{A} ~{A} ~-1 ~{A+2} grass_block")
-late_keys = ("button", "amethyst_cluster", "soul_lantern", "water")
+late_keys = ("button", "amethyst_cluster", "soul_lantern", "water", "sign")
 rows = {}
 for (x, y, z), b in V.items(): rows.setdefault((y, z), {})[x] = b
 late = []

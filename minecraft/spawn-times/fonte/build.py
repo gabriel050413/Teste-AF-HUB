@@ -11,6 +11,10 @@ def outward(dx, dz):
     if abs(dx) >= abs(dz): return 1 if dx > 0 else 0   # parte alta virada pra dentro
     return 3 if dz > 0 else 2
 
+# (x, z, kit) - lado esquerdo: time Renzo & Isaak, lado direito: time Gabriel & Heitor
+KITS = [(-8, 8, "isaak"), (-5, 9, "renzo"), (5, 9, "gabriel"), (8, 8, "heitor")]
+SIGN_Y = 4
+
 def build():
     V = {}
     def put(x, y, z, b): V[(x, y, z)] = b
@@ -110,6 +114,12 @@ def build():
         put(x, 4, 17, "deepslate_tile_wall"); put(x, 5, 17, "soul_lantern")
         put(x, 0, 21, 'amethyst_cluster ["minecraft:block_face"="up"]')
         put(x, 2, 20, 'amethyst_cluster ["minecraft:block_face"="up"]')
+    # ---------- botoes de personagem (kits) com placas
+    for (x, z, kit) in KITS:
+        mat = "crimson" if x < 0 else "warped"
+        put(x, 3, z, "chiseled_deepslate"); put(x, 4, z, "chiseled_deepslate")
+        put(x, 5, z, 'polished_blackstone_button ["facing_direction"=1]')
+        put(x, 4, z + 1, f'{mat}_wall_sign ["facing_direction"=3]')
     return V
 
 BUTTON = (0, 5, 0)
