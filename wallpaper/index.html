@@ -7,29 +7,13 @@
 <style>
   @font-face {
     font-family: 'AnuratiWP';
-    src: local('Anurati'), local('Anurati Regular'), local('Anurati-Regular'),
-         url('fonts/Anurati-Regular.otf') format('opentype'),
-         url('fonts/Anurati-Regular.ttf') format('truetype');
+    src: url('fonts/Anurati-Regular.otf') format('opentype'),
+         local('Anurati'), local('Anurati Regular'), local('Anurati-Regular');
     font-display: block;
   }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #120203; cursor: default; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   #fx { pointer-events: none; }
-
-  /* ---------- relógio ---------- */
-  #clock {
-    position: fixed; right: 7vw; top: 21vh; text-align: right;
-    font-family: 'AnuratiWP', 'Orbitron', 'Segoe UI', sans-serif;
-    color: #ffe9e6; pointer-events: none; user-select: none;
-    text-shadow: 0 0 18px rgba(255, 60, 50, .55), 0 0 2px rgba(255, 220, 210, .8);
-    will-change: transform;
-  }
-  #time { font-size: 6.4vw; letter-spacing: .18em; line-height: 1; margin-right: -.18em; font-variant-numeric: tabular-nums; }
-  #time .sec { font-size: .42em; letter-spacing: .25em; opacity: .75; margin-left: .2em; }
-  #weekday { font-size: 1.55vw; letter-spacing: 1.05em; margin-top: 2.2vh; margin-right: -1.05em; opacity: .92; }
-  #date { font-size: 1.05vw; letter-spacing: .9em; margin-top: 1.4vh; margin-right: -.9em; opacity: .7; }
-  #clock .rule { height: 1px; margin: 2.1vh 0 0 auto; width: 62%;
-    background: linear-gradient(90deg, transparent, rgba(255,120,110,.75)); }
 
   /* ---------- música ---------- */
   #music {
@@ -69,13 +53,6 @@
 <canvas id="gl"></canvas>
 <canvas id="fx"></canvas>
 
-<div id="clock">
-  <div id="time">00:00<span class="sec">00</span></div>
-  <div class="rule"></div>
-  <div id="weekday">SABADO</div>
-  <div id="date">12 DEZEMBRO 2026</div>
-</div>
-
 <div id="music">
   <div id="cover"></div>
   <div id="mtext">
@@ -111,7 +88,7 @@ void main(){ vUv = vec2(aPos.x*.5+.5, .5-aPos.y*.5); gl_Position = vec4(aPos,0.,
 const FS = `
 precision highp float;
 varying vec2 vUv;
-uniform sampler2D uTex, uMask;
+uniform sampler2D uTex, uMask, uGirl, uText;
 uniform vec2  uRes, uImg, uMouse;
 uniform float uTime, uBlink, uFlash, uRain, uPar;
 uniform vec3  uBolt;
@@ -204,6 +181,7 @@ void main(){
   vec2 uv = s - .5;
   if (aspect > ia) uv.y *= ia / aspect; else uv.x *= aspect / ia;
   uv = uv / 1.075 + .5;
+  vec2 uv0 = uv;
 
   /* ---------- paralaxe com profundidade (menina mais perto) ---------- */
   float g = texture2D(uMask, uv).b;
@@ -253,6 +231,13 @@ void main(){
   /* ---------- reflexo suave no vidro seguindo o mouse ---------- */
   float sheen = smoothstep(.12, 0., abs(dot(s - .5 - uMouse * .25, vec2(.78, .62))));
   col += o * sheen * vec3(.06, .02, .02);
+
+  /* ---------- relógio: atrás da menina, na frente do vidro ---------- */
+  vec4 tx = texture2D(uText, uv0 + uMouse * uPar * .0085);
+  if (tx.a > .001){
+    float occ = 1. - texture2D(uGirl, uv).r;
+    col = col * (1. - tx.a * occ) + tx.rgb * occ;
+  }
 
   /* ---------- luz das ondas do ripple ---------- */
   col *= 1. + rsh * .07;
@@ -309,6 +294,22 @@ function loadTex(unit, url){
   };
   img.src = url;
 }
+let textTex = null;
+function uploadText(){
+  if (!gl || !prog) return;
+  if (!textTex){
+    textTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, textTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, textTex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tcv);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+}
 function initGL(){
   prog = gl.createProgram();
   gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
@@ -321,10 +322,10 @@ function initGL(){
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(prog, 'aPos');
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  ['uTex','uMask','uRes','uImg','uMouse','uTime','uBlink','uFlash','uBolt','uRain','uPar','uRip'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
-  gl.uniform1i(U.uTex, 0); gl.uniform1i(U.uMask, 1);
+  ['uTex','uMask','uGirl','uText','uRes','uImg','uMouse','uTime','uBlink','uFlash','uBolt','uRain','uPar','uRip'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  gl.uniform1i(U.uTex, 0); gl.uniform1i(U.uMask, 1); gl.uniform1i(U.uGirl, 2); gl.uniform1i(U.uText, 3);
   gl.uniform2f(U.uImg, 1344, 756);
-  loadTex(0, 'scene.jpg'); loadTex(1, 'mask.png');
+  loadTex(0, 'scene.jpg'); loadTex(1, 'mask.png'); loadTex(2, 'girl.png');
 }
 
 /* =========================================================================
@@ -446,19 +447,58 @@ const L = {
         months: ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'],
         playing: 'NOW PLAYING', paused: 'PAUSED' }
 };
-const elTime = document.getElementById('time'), elDay = document.getElementById('weekday'), elDate = document.getElementById('date');
-let lastClock = '';
+// o relógio é desenhado numa textura (no espaço da imagem) e composto no shader:
+// fica atrás da menina, acompanha a paralaxe e é distorcido pelo ripple
+const tcv = document.createElement('canvas'), tctx = tcv.getContext('2d');
+const FONT = "'AnuratiWP', 'Segoe UI', sans-serif";
+let lastClock = '', texScale = 0;
 const pad = n => String(n).padStart(2, '0');
-function updateClock(){
+function spacedWidth(c, txt, sp){ let w = 0; for (const ch of txt) w += c.measureText(ch).width + sp; return w - sp; }
+function drawSpaced(c, txt, x, y, sp){ for (const ch of txt){ c.fillText(ch, x, y); x += c.measureText(ch).width + sp; } return x; }
+function textScale(){
+  const cover = Math.max(canvas.width / 1344, canvas.height / 756) * 1.075;
+  return Math.min(4096 / 1344, Math.max(1.5, cover));
+}
+function updateClock(force){
   const d = new Date(), l = L[cfg.lang] || L.pt;
   let h = d.getHours();
   if (cfg.hour12) h = h % 12 || 12;
   const key = h + ':' + d.getMinutes() + ':' + d.getSeconds() + cfg.seconds + cfg.lang;
-  if (key === lastClock) return; lastClock = key;
-  elTime.innerHTML = pad(h) + ':' + pad(d.getMinutes()) + (cfg.seconds ? '<span class="sec">' + pad(d.getSeconds()) + '</span>' : '');
-  elDay.textContent = l.days[d.getDay()];
-  elDate.textContent = pad(d.getDate()) + '  ' + l.months[d.getMonth()] + '  ' + d.getFullYear();
+  if (key === lastClock && !force) return; lastClock = key;
+  const S = textScale();
+  if (S !== texScale){ texScale = S; tcv.width = Math.round(1344 * S); tcv.height = Math.round(756 * S); }
+  const c = tctx;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, tcv.width, tcv.height);
+  c.setTransform(S, 0, 0, S, 0, 0);                       // a partir daqui: pixels da imagem (1344×756)
+  c.textBaseline = 'alphabetic';
+  const time = pad(h) + ':' + pad(d.getMinutes()), sec = pad(d.getSeconds());
+  const TS = 128, SS = 42, gap = 14;
+  c.font = TS + 'px ' + FONT; const tw = spacedWidth(c, time, 16);
+  c.font = SS + 'px ' + FONT; const sw = cfg.seconds ? spacedWidth(c, sec, 8) + gap : 0;
+  let x0 = 742; const right = Math.min(1262, x0 + tw + sw); x0 = right - tw - sw;  // só a beirada do 1º dígito fica atrás do cabelo
+  const y0 = 268;
+  c.shadowColor = 'rgba(255, 55, 45, .6)'; c.shadowBlur = 22 * S;
+  c.fillStyle = '#ffeae6';
+  c.font = TS + 'px ' + FONT; const xe = drawSpaced(c, time, x0, y0, 16);
+  if (cfg.seconds){ c.globalAlpha = .75; c.font = SS + 'px ' + FONT; drawSpaced(c, sec, xe + gap - 16, y0, 8); c.globalAlpha = 1; }
+  // linha
+  c.shadowBlur = 0;
+  const g = c.createLinearGradient(right - 330, 0, right, 0);
+  g.addColorStop(0, 'rgba(255,120,110,0)'); g.addColorStop(1, 'rgba(255,120,110,.8)');
+  c.fillStyle = g; c.fillRect(right - 330, y0 + 22, 330, 1.2);
+  // dia da semana e data, alinhados à direita
+  c.shadowColor = 'rgba(255, 55, 45, .55)'; c.shadowBlur = 12 * S; c.fillStyle = '#ffeae6';
+  const day = l.days[d.getDay()];
+  c.font = '22px ' + FONT; let w = spacedWidth(c, day, 20); drawSpaced(c, day, right - w, y0 + 62, 20);
+  const date = pad(d.getDate()) + '  ' + l.months[d.getMonth()] + '  ' + d.getFullYear();
+  c.globalAlpha = .72; c.font = '14px ' + FONT; w = spacedWidth(c, date, 11); drawSpaced(c, date, right - w, y0 + 92, 11); c.globalAlpha = 1;
+  uploadText();
 }
+if (document.fonts && document.fonts.load){
+  document.fonts.load('40px AnuratiWP').then(() => updateClock(true)).catch(() => {});
+  document.fonts.ready.then(() => updateClock(true));
+}
+addEventListener('resize', () => updateClock(true));
 
 /* =========================================================================
    Música em reprodução (Media Integration do Wallpaper Engine)
@@ -524,9 +564,8 @@ window.wallpaperPropertyListener = {
 /* =========================================================================
    Loop
    ========================================================================= */
-const elClock = document.getElementById('clock');
 let running = true, last = now();
-try { initGL(); } catch (err) {
+try { initGL(); updateClock(true); } catch (err) {
   console.error(err);
   document.body.style.background = '#120203 url(scene.jpg) center/cover no-repeat';
 }
@@ -536,7 +575,7 @@ function frame(){
   const k = 1 - Math.pow(.0025, dt);                        // suavização independente do FPS
   mouse.x += (mouse.tx - mouse.x) * k; mouse.y += (mouse.ty - mouse.y) * k;
 
-  if (gl && prog && texReady === 2){
+  if (gl && prog && texReady === 3 && textTex){
     gl.uniform2f(U.uRes, canvas.width, canvas.height);
     gl.uniform2f(U.uMouse, mouse.x, mouse.y);
     gl.uniform1f(U.uTime, t);
@@ -550,7 +589,6 @@ function frame(){
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   drawPetals(dt, t);
-  elClock.style.transform = `translate(${(-mouse.x * 10 * cfg.parallax).toFixed(2)}px, ${(-mouse.y * 6 * cfg.parallax).toFixed(2)}px)`;
   updateClock(); tickMusic();
   requestAnimationFrame(frame);
 }

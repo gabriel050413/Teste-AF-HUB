@@ -2,6 +2,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFilter
 import numpy as np
 src, out = sys.argv[1], sys.argv[2]
+out_girl = sys.argv[3] if len(sys.argv) > 3 else None
 img = Image.open(src).convert('RGB'); W,H = img.size
 a = np.array(img).astype(float)
 R,G,B = a[...,0],a[...,1],a[...,2]
@@ -36,3 +37,19 @@ depth = poly([(600,128),(700,120),(785,170),(800,330),(785,430),(795,560),(805,7
 depth = np.array(Image.fromarray((depth*255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(22)))/255.
 m = np.stack([hw,outside,depth],-1)
 Image.fromarray((m*255).astype(np.uint8)).save(out)
+
+# sharp girl matte (text goes behind her)
+if out_girl:
+    gm = np.clip(girl*(1-sky), 0, 1)
+    gm = gm*(1-leftzone) + gm*leftzone*hairc
+    # solid core (jacket stripes / red ribbon are sky-coloured but belong to her)
+    core = poly([(562,365),(745,365),(772,450),(782,756),(562,756)])
+    gm = np.maximum(gm, core)
+    # fill enclosed holes: anything not connected to the border is her
+    from PIL import ImageDraw as _D
+    b = Image.fromarray(((gm > .5)*255).astype(np.uint8)).copy()
+    _D.floodfill(b, (0, 0), 128)
+    bb = np.array(b)
+    gm = np.where(bb == 0, 1., gm)
+    gimg = Image.fromarray((gm*255).astype(np.uint8)).filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.GaussianBlur(1.0))
+    gimg.save(out_girl)

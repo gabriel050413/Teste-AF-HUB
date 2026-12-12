@@ -13,7 +13,7 @@ Wallpaper **web** (HTML + WebGL), com tudo calculado em tempo real:
 | Pétalas | flutuando com o vento |
 | Mouse | a câmera inclina na direção do mouse, com paralaxe em profundidade (a menina se move mais que o fundo) |
 | Clique | ondas (ripple) se espalham pelo vidro a partir do ponto clicado e somem |
-| Relógio | hora exata (com segundos), dia da semana, dia, mês e ano, na fonte **Anurati** |
+| Relógio | hora exata (com segundos), dia da semana, dia, mês e ano, na fonte **Anurati**, atrás da menina e distorcido pelo ripple |
 | Música | canto inferior esquerdo, com capa, título, artista, barra de progresso e estado tocando/pausado |
 
 ## Instalação
@@ -25,12 +25,8 @@ Wallpaper **web** (HTML + WebGL), com tudo calculado em tempo real:
 
 ## Fonte Anurati
 
-A Anurati é gratuita só para uso pessoal, então não vem junto. Escolha uma das opções:
-
-- **Instale a fonte no Windows** (baixe em dafont.com/anurati.font → clique com o botão direito → *Instalar*). O wallpaper encontra a fonte sozinho.
-- **Ou** coloque o arquivo em `wallpaper/fonts/Anurati-Regular.otf`.
-
-Sem a fonte, o relógio usa uma fonte reserva.
+Já vem incluída em `fonts/Anurati-Regular.otf` (licença do autor: uso gratuito, inclusive comercial).
+O relógio é desenhado dentro do WebGL: fica **atrás da menina** (o cabelo passa na frente) e é **distorcido pelo ripple** quando você clica.
 
 ## Música que está tocando
 
@@ -49,6 +45,8 @@ Para a câmera e as bolhas funcionarem: **Configurações → Geral → "Mouse i
 
 - `index.html`: o wallpaper inteiro (shader + relógio + música)
 - `scene.jpg`: a arte original
+- `girl.png`: recorte da menina (o relógio fica atrás dela)
+- `fonts/Anurati-Regular.otf`: fonte do relógio
 - `mask.png`: máscaras (R = cabelo que balança, G = lado de fora do vidro, B = profundidade para a paralaxe)
-- `tools/make_mask.py`: gera o `mask.png` a partir da arte
+- `tools/make_mask.py`: gera o `mask.png` e o `girl.png` a partir da arte (`python make_mask.py scene.jpg mask.png girl.png`)
 - `preview.gif`: prévia animada (também usada como miniatura no Wallpaper Engine)
