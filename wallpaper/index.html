@@ -127,18 +127,31 @@ float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<4;i++){ v+=a*noise(p); p=p*2.
 /* ---- olhos: pálpebra descendo (coordenadas em pixels da imagem) ---- */
 vec3 eyeLid(vec3 col, vec2 px, vec2 c, vec2 r, float b, float xmax){
   float dx = (px.x - c.x) / r.x;
-  if (abs(dx) >= 1. || px.x > xmax) return col;
-  float k = sqrt(1. - dx*dx);
-  float top = c.y - r.y*k, bot = c.y + r.y*k;
-  float lid = mix(top, bot - 2.5, b);
-  if (px.y < top - 1.5 || px.y > lid + 4.5) return col;
-  vec2 q = px.y < lid ? vec2(px.x, bot + 3.5)          // pele da pálpebra
-                      : vec2(px.x, top + (px.y - lid)); // cílios descendo
-  vec3 lidCol = texture2D(uTex, q / uImg).rgb;
-  // preserva as mechas de cabelo que passam por cima do olho
-  float hair = step(px.y, top + 4.5) < .5 ? smoothstep(.3, .2, max(col.r, max(col.g, col.b))) * step(col.r * .33, col.g) : 0.;
-  float w = smoothstep(1., .78, abs(dx)) * (1. - hair) * smoothstep(top - 1.5, top, px.y);
-  return mix(col, lidCol, w);
+  if (abs(dx) >= 1.05 || px.x > xmax) return col;
+  float ax = min(abs(dx), 1.);
+  float k = sqrt(1. - ax*ax);
+  float top = c.y - r.y*k;
+  float closed = c.y + r.y * (.62 - .3 * ax*ax);          // curva da pálpebra fechada (leve U)
+  float lid = mix(top + 1.5, closed, b);                  // borda da pálpebra
+  float th = (mix(1.0, 2.1, b) * (1. - .55 * ax*ax)) + .4;  // espessura dos cílios
+  if (px.y < top - 2. || px.y > max(lid + th + 1.5, c.y + r.y*k + 2.)) return col;
+  // pele: média de 3 amostras logo abaixo do olho
+  float sy = c.y + r.y + 3.5;
+  vec3 skin = (texture2D(uTex, vec2(px.x - 1.5, sy) / uImg).rgb + texture2D(uTex, vec2(px.x, sy) / uImg).rgb
+             + texture2D(uTex, vec2(px.x + 1.5, sy) / uImg).rgb) / 3.;
+  skin *= 1. - .14 * smoothstep(lid - 5., lid, px.y);    // sombra suave perto da dobra
+  vec3 lash = min(texture2D(uTex, vec2(c.x, c.y - r.y + 1.5) / uImg).rgb, vec3(.2, .07, .07));
+  float skinM = smoothstep(top - 2., top, px.y) * (1. - smoothstep(lid - .6, lid + .6, px.y));
+  float lashM = 1. - smoothstep(th * .5, th * .5 + 1., abs(px.y - lid));
+  // pálpebra de baixo sobe um pouco no fim, cobrindo o resto da íris
+  float bot = c.y + r.y*k;
+  float lowM = smoothstep(.55, .95, b) * smoothstep(lid + th*.5, lid + th*.5 + 1., px.y) * (1. - smoothstep(bot, bot + 1.5, px.y));
+  vec3 res = mix(col, skin, max(skinM, lowM));
+  res = mix(res, lash, lashM);
+  // preserva mechas de cabelo que passam por cima do olho
+  float hair = px.y > top + 4.5 ? smoothstep(.3, .2, max(col.r, max(col.g, col.b))) * step(col.r * .33, col.g) : 0.;
+  float w = smoothstep(1.05, .8, abs(dx)) * (1. - hair) * smoothstep(0., .12, b);
+  return mix(col, res, w);
 }
 
 /* ---- chuva procedural ---- */
@@ -167,40 +180,19 @@ void main(){
     vec4 R = uRip[i];
     if (R.w <= 0.) continue;
     float age = uTime - R.z;
-    if (age < 0. || age > 5.4) continue;
+    if (age < 0. || age > 2.4) continue;
     vec2 c = vec2(R.x * aspect, R.y);
     vec2 d = p - c; float dl = length(d);
-    float grow = smoothstep(0., .16, age);
-    float wob  = 1. + .08 * sin(age * 19.) * exp(-age * 3.);
-    float rad  = .058 * R.w * grow * wob * (1. - .8 * smoothstep(1.4, 3.6, age));
-    float fade = 1. - smoothstep(2.8, 3.9, age);
-    // bolha: só a distorção (lente invisível, sem borda)
-    if (rad > 0.001){
-      float q = dl / rad;
-      if (q < 1.){
-        float w = (1. - q*q); w *= w;
-        off -= d * .75 * w * fade;
-      }
-    }
-    // onda que se espalha pelo vidro
-    float rr = age * .42;
-    float ring = exp(-pow((dl - rr) * 38., 2.)) * (1. - smoothstep(0., 1.5, age));
-    off += (dl > 0. ? d / dl : vec2(0.)) * ring * .012 * sin(dl * 140. - age * 22.);
-    // gotinhas que escorrem quando a bolha se desfaz
-    float br = smoothstep(2.2, 2.8, age) * (1. - smoothstep(4.2, 5.4, age));
-    if (br > 0.){
-      for (int k = 0; k < 6; k++){
-        float fk = float(k);
-        float a = fk * 1.047 + hash(vec2(R.z, fk)) * .8;
-        float fall = pow(max(age - 2.25, 0.), 2.) * (.035 + .05 * hash(vec2(fk, R.z)));
-        vec2 dc = c + vec2(cos(a), sin(a) * .8) * .05 * R.w * (.55 + .5 * hash(vec2(fk, 9.))) + vec2(0., fall);
-        float dr = .011 * R.w * (.6 + .6 * hash(vec2(fk, 2.))) * br;
-        vec2 dd = p - dc; float q2 = length(dd) / dr;
-        if (q2 < 1.){
-          float w2 = 1. - q2*q2; w2 *= w2;
-          off -= dd * .8 * w2 * br;
-        }
-      }
+    // ripple: anéis que se espalham pelo vidro e somem
+    vec2 n = dl > 0. ? d / dl : vec2(0.);
+    float life = 1. - smoothstep(.15, 2.2, age);
+    for (int j = 0; j < 3; j++){
+      float fj = float(j);
+      float rr = (age - fj * .16) * .36;
+      if (rr <= 0.) continue;
+      float x = dl - rr;
+      float env = exp(-x * x * 900.);
+      off += n * env * sin(x * 170.) * .014 * life * (1. - .3 * fj) / (1. + rr * 5.);
     }
   }
   s += vec2(off.x / aspect, off.y);
@@ -227,7 +219,7 @@ void main(){
   if (uBlink > .01){
     vec2 px = uv * uImg;
     col = eyeLid(col, px, vec2(694., 243.), vec2(19.5, 11.5), uBlink, 999.);
-    col = eyeLid(col, px, vec2(735., 252.), vec2(6.2, 9.5), uBlink, 739.5);
+    col = eyeLid(col, px, vec2(735., 252.), vec2(6.2, 9.5), uBlink, 738.5);
   }
   vec3 m = texture2D(uMask, uv).rgb;
   float o = m.g; // lado de fora do vidro
@@ -391,20 +383,26 @@ addEventListener('mousedown', e => {
    ========================================================================= */
 const t0 = performance.now();
 const now = () => (performance.now() - t0) / 1000;
+// piscada natural: fecha rápido, segura um instante, abre mais devagar
 let blinkAt = 2, blinkSeq = [];
+function blinkShape(d, depth){
+  const C = .075, H = .035, O = .2;
+  if (d < 0 || d > C + H + O) return 0;
+  if (d < C) { const x = d / C; return depth * x * x; }            // fecha acelerando
+  if (d < C + H) return depth;                                     // fechado
+  const x = (d - C - H) / O; return depth * Math.pow(1 - x, 2.6); // abre desacelerando
+}
 function blinkValue(t){
-  if (t >= blinkAt && !blinkSeq.length){
-    blinkSeq = [blinkAt];
-    if (Math.random() < .22) blinkSeq.push(blinkAt + .32);   // piscada dupla às vezes
-    blinkAt = t + 2.8 + Math.random() * 4.5;
+  if (t >= blinkAt){
+    const r = Math.random();
+    blinkSeq = [[blinkAt, 1]];
+    if (r < .18) blinkSeq.push([blinkAt + .34 + Math.random() * .08, 1]);   // piscada dupla
+    else if (r < .26) blinkSeq[0][1] = .55 + Math.random() * .25;            // meia piscada
+    blinkAt = t + 2.2 + Math.random() * 3 + (Math.random() < .3 ? Math.random() * 3 : 0);
   }
   let b = 0;
-  for (const st of blinkSeq){
-    const d = t - st;
-    if (d >= 0 && d < .2) b = Math.max(b, d < .07 ? d / .07 : 1 - (d - .07) / .13);
-  }
-  if (blinkSeq.length && t - blinkSeq[blinkSeq.length - 1] > .25) blinkSeq = [];
-  return Math.max(0, Math.min(1, b)) ** .8;
+  for (const [st, depth] of blinkSeq) b = Math.max(b, blinkShape(t - st, depth));
+  return b;
 }
 // trovão: a cada 14–40 s, sequência de flashes brancos com relâmpago no céu
 let thunderAt = 5 + Math.random() * 5, th = { pulses: [], x: .7, seed: 0, start: -9 };
