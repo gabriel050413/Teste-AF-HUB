@@ -180,21 +180,21 @@ void main(){
     vec4 R = uRip[i];
     if (R.w <= 0.) continue;
     float age = uTime - R.z;
-    if (age < 0. || age > 2.4) continue;
+    if (age < 0. || age > 2.1) continue;
     vec2 c = vec2(R.x * aspect, R.y);
     vec2 d = p - c; float dl = length(d);
-    // ripple: anéis que se espalham pelo vidro e somem
+    // ripple suave: ondas largas e discretas que se espalham e somem
     vec2 n = dl > 0. ? d / dl : vec2(0.);
-    float life = 1. - smoothstep(.15, 2.2, age);
-    for (int j = 0; j < 3; j++){
+    float life = smoothstep(0., .12, age) * (1. - smoothstep(.2, 1.9, age));
+    for (int j = 0; j < 2; j++){
       float fj = float(j);
-      float rr = (age - fj * .16) * .36;
+      float rr = (age - fj * .22) * .3;
       if (rr <= 0.) continue;
       float x = dl - rr;
-      float env = exp(-x * x * 650.);
-      float amp = life * (1. - .3 * fj) / (1. + rr * 4.);
-      off += n * env * sin(x * 150.) * .014 * amp;
-      rsh += env * cos(x * 150.) * amp;                      // luz/sombra da crista da onda
+      float env = exp(-x * x * 320.);
+      float amp = life * (1. - .45 * fj) / (1. + rr * 7.);
+      off += n * env * sin(x * 85.) * .008 * amp;
+      rsh += env * cos(x * 85.) * amp;
     }
   }
   s += vec2(off.x / aspect, off.y);
@@ -255,8 +255,8 @@ void main(){
   col += o * sheen * vec3(.06, .02, .02);
 
   /* ---------- luz das ondas do ripple ---------- */
-  col *= 1. + rsh * .28;
-  col += max(rsh, 0.) * vec3(.16, .11, .11);
+  col *= 1. + rsh * .07;
+  col += pow(max(rsh, 0.), 2.) * vec3(.05, .035, .035);
 
   /* ---------- trovão: relâmpago + flash branco ---------- */
   if (uFlash > 0.){
