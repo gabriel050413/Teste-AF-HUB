@@ -21,7 +21,7 @@ Ao clicar num botão, a floresta é trocada pelo jogo, com efeito glitch. Os 4 j
 2. No Wallpaper Engine, abra **Editor → Criar papel de parede** e escolha o `index.html`.
 3. Em **Configurações → Geral**, deixe **Mouse input** ativado para clicar e jogar.
 
-> O Wallpaper Engine não repassa o teclado para wallpapers, por isso os jogos foram feitos para jogar só com o mouse.
+> **Teclado:** o Wallpaper Engine não repassa o teclado para wallpapers (é uma limitação dele), então lá os jogos são só com o mouse. O teclado funciona quando o `index.html` é aberto no navegador.
 
 ## Fontes
 Chakra Petch e Press Start 2P (Google Fonts, licença SIL OFL), incluídas em `fonts/`.
