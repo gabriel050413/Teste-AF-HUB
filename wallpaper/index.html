@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Crimson Rain</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  @font-face {
+    font-family: 'AnuratiWP';
+    src: local('Anurati'), local('Anurati Regular'), local('Anurati-Regular'),
+         url('fonts/Anurati-Regular.otf') format('opentype'),
+         url('fonts/Anurati-Regular.ttf') format('truetype');
+    font-display: block;
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #120203; cursor: default; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #fx { pointer-events: none; }
+
+  /* ---------- relógio ---------- */
+  #clock {
+    position: fixed; right: 7vw; top: 21vh; text-align: right;
+    font-family: 'AnuratiWP', 'Orbitron', 'Segoe UI', sans-serif;
+    color: #ffe9e6; pointer-events: none; user-select: none;
+    text-shadow: 0 0 18px rgba(255, 60, 50, .55), 0 0 2px rgba(255, 220, 210, .8);
+    will-change: transform;
+  }
+  #time { font-size: 6.4vw; letter-spacing: .18em; line-height: 1; margin-right: -.18em; font-variant-numeric: tabular-nums; }
+  #time .sec { font-size: .42em; letter-spacing: .25em; opacity: .75; margin-left: .2em; }
+  #weekday { font-size: 1.55vw; letter-spacing: 1.05em; margin-top: 2.2vh; margin-right: -1.05em; opacity: .92; }
+  #date { font-size: 1.05vw; letter-spacing: .9em; margin-top: 1.4vh; margin-right: -.9em; opacity: .7; }
+  #clock .rule { height: 1px; margin: 2.1vh 0 0 auto; width: 62%;
+    background: linear-gradient(90deg, transparent, rgba(255,120,110,.75)); }
+
+  /* ---------- música ---------- */
+  #music {
+    position: fixed; left: 2.6vw; bottom: 7.5vh; display: flex; align-items: center; gap: 14px;
+    padding: 12px 18px 12px 12px; min-width: 280px; max-width: 30vw; border-radius: 14px;
+    background: linear-gradient(135deg, rgba(40, 4, 6, .55), rgba(15, 1, 2, .35));
+    border: 1px solid rgba(255, 90, 80, .18);
+    box-shadow: 0 10px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,180,170,.08);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    color: #ffe3df; font-family: 'Segoe UI', 'Inter', system-ui, sans-serif;
+    opacity: 0; transform: translateY(14px); transition: opacity .8s ease, transform .8s cubic-bezier(.2,.8,.2,1);
+    pointer-events: none; user-select: none;
+  }
+  #music.show { opacity: 1; transform: none; }
+  #music.paused #eq i { animation-play-state: paused; height: 3px !important; }
+  #cover {
+    width: 58px; height: 58px; flex: none; border-radius: 9px; background: #2a0507 center/cover no-repeat;
+    box-shadow: 0 0 22px rgba(255, 40, 30, .35);
+  }
+  #mtext { min-width: 0; flex: 1; }
+  #mlabel { font-family: 'AnuratiWP', 'Segoe UI', sans-serif; font-size: 9px; letter-spacing: .5em; color: #ff7a6e; opacity: .9;
+    display: flex; align-items: center; gap: 8px; }
+  #mtitle { font-size: 15px; font-weight: 600; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #martist { font-size: 12.5px; opacity: .65; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #mbar { height: 3px; border-radius: 2px; background: rgba(255,255,255,.12); margin-top: 9px; overflow: hidden; display: none; }
+  #mbar.on { display: block; }
+  #mfill { height: 100%; width: 0; background: linear-gradient(90deg, #b3121a, #ff5a4c); box-shadow: 0 0 8px #ff3b30; }
+  #mtimes { display: none; justify-content: space-between; font-size: 10px; opacity: .5; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  #mtimes.on { display: flex; }
+  #eq { display: inline-flex; gap: 2px; align-items: flex-end; height: 9px; }
+  #eq i { display: block; width: 2px; background: #ff5a4c; border-radius: 1px; animation: eq 1s ease-in-out infinite; }
+  #eq i:nth-child(2) { animation-delay: -.35s; } #eq i:nth-child(3) { animation-delay: -.7s; } #eq i:nth-child(4) { animation-delay: -.15s; }
+  @keyframes eq { 0%,100% { height: 3px; } 50% { height: 9px; } }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="fx"></canvas>
+
+<div id="clock">
+  <div id="time">00:00<span class="sec">00</span></div>
+  <div class="rule"></div>
+  <div id="weekday">SABADO</div>
+  <div id="date">12 DEZEMBRO 2026</div>
+</div>
+
+<div id="music">
+  <div id="cover"></div>
+  <div id="mtext">
+    <div id="mlabel"><span id="eq"><i></i><i></i><i></i><i></i></span><span id="mstate">TOCANDO</span></div>
+    <div id="mtitle"></div>
+    <div id="martist"></div>
+    <div id="mbar"><div id="mfill"></div></div>
+    <div id="mtimes"><span id="mpos">0:00</span><span id="mdur">0:00</span></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* =========================================================================
+   Configurações (alteráveis pelo painel do Wallpaper Engine)
+   ========================================================================= */
+const cfg = {
+  rain: 0.6, parallax: 1.0, flicker: true, petals: true,
+  seconds: true, hour12: false, music: true, lang: 'pt'
+};
+
+/* =========================================================================
+   WebGL
+   ========================================================================= */
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl', { antialias: false, alpha: false, premultipliedAlpha: false, powerPreference: 'high-performance' });
+const MAX_RIP = 8;
+
+const VS = `
+attribute vec2 aPos; varying vec2 vUv;
+void main(){ vUv = vec2(aPos.x*.5+.5, .5-aPos.y*.5); gl_Position = vec4(aPos,0.,1.); }`;
+
+const FS = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uTex, uMask;
+uniform vec2  uRes, uImg, uMouse;
+uniform float uTime, uBlink, uFlicker, uRain, uPar;
+uniform vec4  uRip[${MAX_RIP}];
+
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+  return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+}
+float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<4;i++){ v+=a*noise(p); p=p*2.03+17.; a*=.5; } return v; }
+
+/* ---- olhos: pálpebra descendo (coordenadas em pixels da imagem) ---- */
+vec3 eyeLid(vec3 col, vec2 px, vec2 c, vec2 r, float b, float xmax){
+  float dx = (px.x - c.x) / r.x;
+  if (abs(dx) >= 1. || px.x > xmax) return col;
+  float k = sqrt(1. - dx*dx);
+  float top = c.y - r.y*k, bot = c.y + r.y*k;
+  float lid = mix(top, bot - 2.5, b);
+  if (px.y < top - 1.5 || px.y > lid + 4.5) return col;
+  vec2 q = px.y < lid ? vec2(px.x, bot + 3.5)          // pele da pálpebra
+                      : vec2(px.x, top + (px.y - lid)); // cílios descendo
+  vec3 lidCol = texture2D(uTex, q / uImg).rgb;
+  // preserva as mechas de cabelo que passam por cima do olho
+  float hair = step(px.y, top + 4.5) < .5 ? smoothstep(.3, .2, max(col.r, max(col.g, col.b))) * step(col.r * .33, col.g) : 0.;
+  float w = smoothstep(1., .78, abs(dx)) * (1. - hair) * smoothstep(top - 1.5, top, px.y);
+  return mix(col, lidCol, w);
+}
+
+/* ---- chuva procedural ---- */
+float rainLayer(vec2 p, float scale, float speed, float len, float t){
+  p.x += p.y * 0.18;                                   // inclinação
+  float cx = p.x * scale;
+  float col = floor(cx), fx = fract(cx);
+  float r = hash(vec2(col, 3.1));
+  float v = p.y * scale * 0.055 - t * speed * (0.75 + 0.5*r) + r * 31.;
+  float f = fract(v), id = floor(v);
+  float on = step(0.45, hash(vec2(col, id)));
+  float xo = 0.5 + (hash(vec2(id, col)) - 0.5) * 0.6;
+  float w = 1. - smoothstep(0.0, 0.09, abs(fx - xo));
+  float s = smoothstep(0.0, len, f) * step(f, len);
+  return w * s * on;
+}
+
+void main(){
+  float aspect = uRes.x / uRes.y;
+  vec2 s = vUv;
+
+  /* ---------- gotas/bolhas no vidro (clique) ---------- */
+  vec2 p = vec2(s.x * aspect, s.y);
+  vec2 off = vec2(0.); float spec = 0., rim = 0., shade = 0.;
+  for (int i = 0; i < ${MAX_RIP}; i++){
+    vec4 R = uRip[i];
+    if (R.w <= 0.) continue;
+    float age = uTime - R.z;
+    if (age < 0. || age > 4.6) continue;
+    vec2 c = vec2(R.x * aspect, R.y);
+    vec2 d = p - c; float dl = length(d);
+    float grow = smoothstep(0., .16, age);
+    float wob  = 1. + .08 * sin(age * 19.) * exp(-age * 3.);
+    float rad  = .052 * R.w * grow * wob * (1. - .8 * smoothstep(.8, 3., age));
+    float fade = 1. - smoothstep(2.1, 3.3, age);
+    // bolha principal (lente)
+    if (rad > 0.001){
+      float q = dl / rad;
+      if (q < 1.){
+        float h = sqrt(1. - q*q);
+        off  -= d * (1. - h * .35) * .55 * fade;
+        shade += (1. - h) * .18 * fade;
+        vec2 hp = c + vec2(-.38, -.42) * rad;
+        spec += smoothstep(.32 * rad, 0., length(p - hp)) * .85 * fade;
+        spec += smoothstep(.12 * rad, 0., length(p - (c + vec2(.3, .45) * rad))) * .35 * fade;
+      }
+      rim += smoothstep(.78, .97, q) * (1. - smoothstep(.97, 1.06, q)) * fade;
+    }
+    // onda que se espalha pelo vidro
+    float rr = age * .42;
+    float ring = exp(-pow((dl - rr) * 38., 2.)) * (1. - smoothstep(0., 1.5, age));
+    off += (dl > 0. ? d / dl : vec2(0.)) * ring * .012 * sin(dl * 140. - age * 22.);
+    // gotinhas que escorrem quando a bolha se desfaz
+    float br = smoothstep(1.5, 2.1, age) * (1. - smoothstep(3.4, 4.6, age));
+    if (br > 0.){
+      for (int k = 0; k < 6; k++){
+        float fk = float(k);
+        float a = fk * 1.047 + hash(vec2(R.z, fk)) * .8;
+        float fall = pow(max(age - 1.55, 0.), 2.) * (.035 + .05 * hash(vec2(fk, R.z)));
+        vec2 dc = c + vec2(cos(a), sin(a) * .8) * .05 * R.w * (.55 + .5 * hash(vec2(fk, 9.))) + vec2(0., fall);
+        float dr = .011 * R.w * (.6 + .6 * hash(vec2(fk, 2.))) * br;
+        vec2 dd = p - dc; float q2 = length(dd) / dr;
+        if (q2 < 1.){
+          off -= dd * (1. - sqrt(1. - q2*q2) * .3) * .6;
+          spec += smoothstep(.35, 0., length(dd / dr - vec2(-.35, -.4))) * .6 * br;
+          shade += (1. - sqrt(1. - q2*q2)) * .2 * br;
+        }
+      }
+    }
+  }
+  s += vec2(off.x / aspect, off.y);
+
+  /* ---------- tela -> imagem (cover + zoom de folga p/ paralaxe) ---------- */
+  float ia = uImg.x / uImg.y;
+  vec2 uv = s - .5;
+  if (aspect > ia) uv.y *= ia / aspect; else uv.x *= aspect / ia;
+  uv = uv / 1.075 + .5;
+
+  /* ---------- paralaxe com profundidade (menina mais perto) ---------- */
+  float g = texture2D(uMask, uv).b;
+  uv += uMouse * uPar * (.0055 + .0065 * g);
+
+  /* ---------- cabelo ao vento ---------- */
+  float hm = texture2D(uMask, uv).r;
+  if (hm > .002){
+    float t = uTime;
+    uv.x += hm * .0046 * (.65 * sin(t*1.1 + uv.y*9. + uv.x*4.) + .35 * sin(t*1.9 + uv.y*16. - uv.x*3.) + .2 * sin(t*.43));
+    uv.y += hm * .0014 * sin(t*1.5 + uv.x*12. + uv.y*5.);
+  }
+
+    vec3 col = texture2D(uTex, uv).rgb;
+  if (uBlink > .01){
+    vec2 px = uv * uImg;
+    col = eyeLid(col, px, vec2(694., 243.), vec2(19.5, 11.5), uBlink, 999.);
+    col = eyeLid(col, px, vec2(735., 252.), vec2(6.2, 9.5), uBlink, 739.5);
+  }
+  vec3 m = texture2D(uMask, uv).rgb;
+  float o = m.g; // lado de fora do vidro
+  float t = uTime;
+
+  /* ---------- céu vivo: nuvens + raios de luz ---------- */
+  float n = fbm(vec2(uv.x * 2.6 - t * .018, uv.y * 7. + t * .006));
+  float n2 = fbm(vec2(uv.x * 5. + t * .03, uv.y * 3.));
+  col *= 1. + o * (n - .5) * .22;
+  float k = dot(uv, vec2(.82, .57));
+  float rays = pow(.5 + .5 * sin(k * 26. + t * .22 + n2 * 2.4), 5.) * smoothstep(.95, .2, uv.y);
+  col += o * rays * vec3(.16, .025, .02) * (.7 + .3 * sin(t * .4));
+
+  /* ---------- lanternas tremulando ---------- */
+  float lan = smoothstep(.62, .9, col.r) * smoothstep(.22, .42, col.g) * step(.45, uv.y);
+  float fl = noise(vec2(floor(uv.x * 60.) * 3.7, t * 2.6)) ;
+  col += lan * col * (fl - .5) * .55;
+
+  /* ---------- chuva ao fundo ---------- */
+  if (uRain > 0.){
+    vec2 rp = uv - uMouse * uPar * .004;
+    float rn = rainLayer(rp, 260., .55, .42, t) * .55
+             + rainLayer(rp + 3.7, 150., .42, .35, t) * .8
+             + rainLayer(rp + 9.1, 85., .32, .28, t) * 1.;
+    col = mix(col, col * .93 + vec3(.012, .0, .0), o * uRain * .5);        // atmosfera úmida
+    col += o * uRain * rn * vec3(1., .62, .6) * .2;
+  }
+
+  /* ---------- reflexo suave no vidro seguindo o mouse ---------- */
+  float sheen = smoothstep(.12, 0., abs(dot(s - .5 - uMouse * .25, vec2(.78, .62))));
+  col += o * sheen * vec3(.06, .02, .02);
+
+  /* ---------- sombreamento das gotas ---------- */
+  col *= 1. - shade;
+  col = col * (1. - rim * .28) + rim * vec3(.18, .06, .05);
+  col += spec * vec3(1., .9, .88);
+
+  /* ---------- flicker raro ---------- */
+  if (uFlicker > 0.){
+    float sh = uFlicker * .0035;
+    col.r = mix(col.r, texture2D(uTex, uv + vec2(sh, 0.)).r, .7);
+    col.b = mix(col.b, texture2D(uTex, uv - vec2(sh, 0.)).b, .7);
+    col *= 1. - uFlicker * .38;
+    col += uFlicker * .04 * step(.5, fract(s.y * uRes.y * .25));
+  }
+
+  /* ---------- vinheta + grão ---------- */
+  float vig = smoothstep(1.15, .35, length((vUv - .5) * vec2(1.15, 1.)));
+  col *= mix(.62, 1., vig);
+  col += (hash(gl_FragCoord.xy + fract(t) * 91.) - .5) * .025;
+
+  gl_FragColor = vec4(col, 1.);
+}`;
+
+let prog, U = {}, texReady = 0;
+function compile(type, src){
+  const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+  return sh;
+}
+function loadTex(unit, url){
+  const tex = gl.createTexture();
+  const img = new Image();
+  img.onload = () => {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    texReady++;
+  };
+  img.src = url;
+}
+function initGL(){
+  prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  ['uTex','uMask','uRes','uImg','uMouse','uTime','uBlink','uFlicker','uRain','uPar','uRip'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  gl.uniform1i(U.uTex, 0); gl.uniform1i(U.uMask, 1);
+  gl.uniform2f(U.uImg, 1344, 756);
+  loadTex(0, 'scene.jpg'); loadTex(1, 'mask.png');
+}
+
+/* =========================================================================
+   Partículas (pétalas) em canvas 2D
+   ========================================================================= */
+const fx = document.getElementById('fx'), ctx = fx.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  for (const c of [canvas, fx]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+  if (gl) gl.viewport(0, 0, canvas.width, canvas.height);
+}
+addEventListener('resize', resize); resize();
+
+const petals = Array.from({ length: 14 }, () => newPetal(true));
+function newPetal(init){
+  return {
+    x: init ? Math.random() : 1.05 + Math.random() * .2,
+    y: init ? Math.random() : Math.random() * .7 - .1,
+    z: .4 + Math.random() * .9, r: Math.random() * 6.28, vr: (Math.random() - .5) * 2.5,
+    sw: Math.random() * 6.28, sp: .025 + Math.random() * .03
+  };
+}
+function drawPetals(dt, t){
+  ctx.clearRect(0, 0, fx.width, fx.height);
+  if (!cfg.petals) return;
+  for (let i = 0; i < petals.length; i++){
+    const p = petals[i];
+    p.x -= p.sp * p.z * dt * (1 + .4 * Math.sin(t * .3));
+    p.y += (.018 + .012 * Math.sin(t * 1.3 + p.sw)) * p.z * dt;
+    p.r += p.vr * dt; p.sw += dt;
+    if (p.x < -.08 || p.y > 1.08) petals[i] = newPetal(false);
+    const px = (p.x - mouse.x * .012 * p.z) * fx.width, py = (p.y - mouse.y * .012 * p.z) * fx.height;
+    const s = (3.2 + 3.5 * p.z) * DPR;
+    ctx.save(); ctx.translate(px, py); ctx.rotate(p.r);
+    ctx.scale(1, .45 + .4 * Math.abs(Math.sin(p.sw * 1.7)));
+    ctx.globalAlpha = .35 + .4 * p.z * .7;
+    const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, s);
+    gr.addColorStop(0, 'rgba(255,150,140,1)'); gr.addColorStop(1, 'rgba(200,20,30,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.ellipse(0, 0, s, s * .62, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+/* =========================================================================
+   Entrada: mouse (câmera) e clique (bolha d'água)
+   ========================================================================= */
+const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+const ripples = new Float32Array(MAX_RIP * 4); let ripIdx = 0;
+addEventListener('mousemove', e => { mouse.tx = e.clientX / W * 2 - 1; mouse.ty = e.clientY / H * 2 - 1; });
+document.addEventListener('mouseleave', () => { mouse.tx = 0; mouse.ty = 0; });
+addEventListener('mousedown', e => {
+  const o = ripIdx * 4;
+  ripples[o] = e.clientX / W; ripples[o + 1] = e.clientY / H; ripples[o + 2] = now(); ripples[o + 3] = .85 + Math.random() * .3;
+  ripIdx = (ripIdx + 1) % MAX_RIP;
+});
+
+/* =========================================================================
+   Piscar e flicker
+   ========================================================================= */
+const t0 = performance.now();
+const now = () => (performance.now() - t0) / 1000;
+let blinkAt = 2, blinkSeq = [];
+function blinkValue(t){
+  if (t >= blinkAt && !blinkSeq.length){
+    blinkSeq = [blinkAt];
+    if (Math.random() < .22) blinkSeq.push(blinkAt + .32);   // piscada dupla às vezes
+    blinkAt = t + 2.8 + Math.random() * 4.5;
+  }
+  let b = 0;
+  for (const st of blinkSeq){
+    const d = t - st;
+    if (d >= 0 && d < .2) b = Math.max(b, d < .07 ? d / .07 : 1 - (d - .07) / .13);
+  }
+  if (blinkSeq.length && t - blinkSeq[blinkSeq.length - 1] > .25) blinkSeq = [];
+  return Math.max(0, Math.min(1, b)) ** .8;
+}
+let flickAt = 6 + Math.random() * 6, flickPulses = [];
+function flickerValue(t){
+  if (!cfg.flicker) return 0;
+  if (t >= flickAt){
+    const n = 2 + (Math.random() * 3 | 0); let s = t;
+    flickPulses = [];
+    for (let i = 0; i < n; i++){ const d = .03 + Math.random() * .06; flickPulses.push([s, d, .4 + Math.random() * .6]); s += d + .02 + Math.random() * .09; }
+    flickAt = t + 11 + Math.random() * 16;
+  }
+  let f = 0;
+  for (const [s, d, a] of flickPulses) if (t >= s && t < s + d) f = a;
+  return f;
+}
+
+/* =========================================================================
+   Relógio
+   ========================================================================= */
+const L = {
+  pt: { days: ['DOMINGO','SEGUNDA','TERCA','QUARTA','QUINTA','SEXTA','SABADO'],
+        months: ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'],
+        playing: 'TOCANDO', paused: 'PAUSADO' },
+  en: { days: ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'],
+        months: ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'],
+        playing: 'NOW PLAYING', paused: 'PAUSED' }
+};
+const elTime = document.getElementById('time'), elDay = document.getElementById('weekday'), elDate = document.getElementById('date');
+let lastClock = '';
+const pad = n => String(n).padStart(2, '0');
+function updateClock(){
+  const d = new Date(), l = L[cfg.lang] || L.pt;
+  let h = d.getHours();
+  if (cfg.hour12) h = h % 12 || 12;
+  const key = h + ':' + d.getMinutes() + ':' + d.getSeconds() + cfg.seconds + cfg.lang;
+  if (key === lastClock) return; lastClock = key;
+  elTime.innerHTML = pad(h) + ':' + pad(d.getMinutes()) + (cfg.seconds ? '<span class="sec">' + pad(d.getSeconds()) + '</span>' : '');
+  elDay.textContent = l.days[d.getDay()];
+  elDate.textContent = pad(d.getDate()) + '  ' + l.months[d.getMonth()] + '  ' + d.getFullYear();
+}
+
+/* =========================================================================
+   Música em reprodução (Media Integration do Wallpaper Engine)
+   ========================================================================= */
+const mu = { title: '', artist: '', state: 0, pos: 0, dur: 0, posAt: 0, thumb: '' };
+const elM = document.getElementById('music');
+const fmt = s => { s = Math.max(0, s | 0); return (s / 60 | 0) + ':' + pad(s % 60); };
+function renderMusic(){
+  const l = L[cfg.lang] || L.pt;
+  const visible = cfg.music && mu.title && mu.state !== 0;
+  elM.classList.toggle('show', !!visible);
+  elM.classList.toggle('paused', mu.state === 2);
+  document.getElementById('mstate').textContent = mu.state === 2 ? l.paused : l.playing;
+  document.getElementById('mtitle').textContent = mu.title;
+  document.getElementById('martist').textContent = mu.artist;
+  document.getElementById('cover').style.backgroundImage = mu.thumb ? 'url("' + mu.thumb + '")' : '';
+  const hasTl = mu.dur > 0;
+  document.getElementById('mbar').classList.toggle('on', hasTl);
+  document.getElementById('mtimes').classList.toggle('on', hasTl);
+}
+function tickMusic(){
+  if (!(mu.dur > 0)) return;
+  const pos = Math.min(mu.dur, mu.pos + (mu.state === 1 ? (performance.now() - mu.posAt) / 1000 : 0));
+  document.getElementById('mfill').style.width = (pos / mu.dur * 100).toFixed(2) + '%';
+  document.getElementById('mpos').textContent = fmt(pos);
+  document.getElementById('mdur').textContent = fmt(mu.dur);
+}
+if (window.wallpaperRegisterMediaPropertiesListener){
+  const MI = window.wallpaperMediaIntegration || {};
+  wallpaperRegisterMediaPropertiesListener(e => { mu.title = e.title || ''; mu.artist = e.artist || e.albumArtist || ''; renderMusic(); });
+  wallpaperRegisterMediaThumbnailListener && wallpaperRegisterMediaThumbnailListener(e => { mu.thumb = e.thumbnail || ''; renderMusic(); });
+  wallpaperRegisterMediaPlaybackListener && wallpaperRegisterMediaPlaybackListener(e => {
+    mu.state = e.state === MI.PLAYBACK_PLAYING ? 1 : e.state === MI.PLAYBACK_PAUSED ? 2 : 0;
+    mu.posAt = performance.now(); renderMusic();
+  });
+  window.wallpaperRegisterMediaTimelineListener && wallpaperRegisterMediaTimelineListener(e => {
+    mu.pos = e.position || 0; mu.dur = e.duration || 0; mu.posAt = performance.now(); renderMusic();
+  });
+  window.wallpaperRegisterMediaStatusListener && wallpaperRegisterMediaStatusListener(e => { if (!e.enabled){ mu.state = 0; renderMusic(); } });
+} else if (/[?&]demo/.test(location.search)){
+  Object.assign(mu, { title: 'Crimson Skyline', artist: 'Midnight Lanterns', state: 1, pos: 72, dur: 214, posAt: performance.now() });
+  renderMusic();
+}
+
+/* =========================================================================
+   Propriedades do Wallpaper Engine
+   ========================================================================= */
+window.wallpaperPropertyListener = {
+  applyUserProperties(p){
+    if (p.rain) cfg.rain = p.rain.value / 100;
+    if (p.parallax) cfg.parallax = p.parallax.value / 100;
+    if (p.flicker) cfg.flicker = p.flicker.value;
+    if (p.petals) cfg.petals = p.petals.value;
+    if (p.showseconds) cfg.seconds = p.showseconds.value;
+    if (p.hour12) cfg.hour12 = p.hour12.value;
+    if (p.showmusic) cfg.music = p.showmusic.value;
+    if (p.language) cfg.lang = p.language.value;
+    lastClock = ''; updateClock(); renderMusic();
+  },
+  setPaused(paused){ running = !paused; if (running) requestAnimationFrame(frame); }
+};
+
+/* =========================================================================
+   Loop
+   ========================================================================= */
+const elClock = document.getElementById('clock');
+let running = true, last = now();
+try { initGL(); } catch (err) {
+  console.error(err);
+  document.body.style.background = '#120203 url(scene.jpg) center/cover no-repeat';
+}
+function frame(){
+  if (!running) return;
+  const t = now(), dt = Math.min(.05, t - last); last = t;
+  const k = 1 - Math.pow(.0025, dt);                        // suavização independente do FPS
+  mouse.x += (mouse.tx - mouse.x) * k; mouse.y += (mouse.ty - mouse.y) * k;
+
+  if (gl && prog && texReady === 2){
+    gl.uniform2f(U.uRes, canvas.width, canvas.height);
+    gl.uniform2f(U.uMouse, mouse.x, mouse.y);
+    gl.uniform1f(U.uTime, t);
+    gl.uniform1f(U.uBlink, blinkValue(t));
+    gl.uniform1f(U.uFlicker, flickerValue(t));
+    gl.uniform1f(U.uRain, cfg.rain);
+    gl.uniform1f(U.uPar, cfg.parallax);
+    gl.uniform4fv(U.uRip, ripples);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  drawPetals(dt, t);
+  elClock.style.transform = `translate(${(-mouse.x * 10 * cfg.parallax).toFixed(2)}px, ${(-mouse.y * 6 * cfg.parallax).toFixed(2)}px)`;
+  updateClock(); tickMusic();
+  requestAnimationFrame(frame);
+}
+updateClock();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
