@@ -175,7 +175,7 @@ void main(){
 
   /* ---------- gotas/bolhas no vidro (clique) ---------- */
   vec2 p = vec2(s.x * aspect, s.y);
-  vec2 off = vec2(0.);
+  vec2 off = vec2(0.); float rsh = 0.;
   for (int i = 0; i < ${MAX_RIP}; i++){
     vec4 R = uRip[i];
     if (R.w <= 0.) continue;
@@ -191,8 +191,10 @@ void main(){
       float rr = (age - fj * .16) * .36;
       if (rr <= 0.) continue;
       float x = dl - rr;
-      float env = exp(-x * x * 900.);
-      off += n * env * sin(x * 170.) * .014 * life * (1. - .3 * fj) / (1. + rr * 5.);
+      float env = exp(-x * x * 650.);
+      float amp = life * (1. - .3 * fj) / (1. + rr * 4.);
+      off += n * env * sin(x * 150.) * .014 * amp;
+      rsh += env * cos(x * 150.) * amp;                      // luz/sombra da crista da onda
     }
   }
   s += vec2(off.x / aspect, off.y);
@@ -251,6 +253,10 @@ void main(){
   /* ---------- reflexo suave no vidro seguindo o mouse ---------- */
   float sheen = smoothstep(.12, 0., abs(dot(s - .5 - uMouse * .25, vec2(.78, .62))));
   col += o * sheen * vec3(.06, .02, .02);
+
+  /* ---------- luz das ondas do ripple ---------- */
+  col *= 1. + rsh * .28;
+  col += max(rsh, 0.) * vec3(.16, .11, .11);
 
   /* ---------- trovão: relâmpago + flash branco ---------- */
   if (uFlash > 0.){
