@@ -8,7 +8,7 @@ Ao clicar num botão, a floresta é trocada pelo jogo, com efeito glitch. Os 4 j
 | RAPTOR | corrida infinita: pule lápides e morcegos | clique = pular (segure para pular mais alto) |
 | CROW | voe entre os pilares | clique = bater as asas |
 | KNIGHT | plataforma: abismos, slimes para pisar e almas para coletar | o cavaleiro anda em direção ao mouse; clique = pular |
-| FOX | velocidade nos morros, com impulso nas descidas | clique = pular; pegue brasas e desvie dos espinhos |
+| BRICKS | quebra-blocos: destrua os blocos com a brasa; blocos com runa aguentam 2 golpes; power-ups W (raquete larga) e M (multibola) | a raquete segue o mouse; clique = lançar a bola |
 
 - **Hover:** o botão desliza, brilha, o ícone pula e os pontinhos animam.
 - **Clique:** o botão afunda com uma onda de luz e a tela faz um glitch vermelho.

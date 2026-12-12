@@ -192,13 +192,6 @@ const KNIGHT = [
   spr(KNIGHT_TOP.concat(["..kgk.kgk...", "..kgk.kgk...", "..kkk.kkk...", "............"]), P),
   spr(KNIGHT_TOP.concat(["..kgk..kgk..", ".kgk....kk..", ".kk.........", "............"]), P)];
 const SLIME = spr(["....kkkk....", "..kkRRRRkk..", ".kRRRRRRRRk.", ".kRwkRRwkRk.", "kRRRRRRRRRRk", "kRRRRRRRRRRk", "kkkkkkkkkkkk"], P);
-const FOX_TOP = [
-  "............k.k.", "...........kokok", "..........kooooo", "kk........kooyok", "kwk.......koooow",
-  "kwok.....kooookk", ".kook...koooook.", "..kooookooooook.", "...koooooooook.."];
-const FOX = [
-  spr(FOX_TOP.concat(["....kokkkkkok...", "...kok.....kok..", "...kk.......kk.."]), Object.assign({}, P, { y: '#1a0206' })),
-  spr(FOX_TOP.concat(["....koookkok....", ".....kok.kok....", "......kk..kk...."]), Object.assign({}, P, { y: '#1a0206' }))];
-
 // ícones do menu: silhuetas claras com olho escuro
 function icon(rows){
   const pal = {}; for (const ch of 'kRrogGdswS') pal[ch] = '#ffd6d6';
@@ -477,71 +470,138 @@ const knight = {
   }
 };
 
-/* ---------- 4. FOX: velocidade nos morros ---------- */
-const fox = {
-  id: 'fox', title: 'FOX', tag: 'CORRA! CLIQUE PARA PULAR',
-  terrain(x){ return 132 + Math.sin(x * .011) * 16 + Math.sin(x * .027 + 1) * 8 + Math.sin(x * .004) * 10; },
-  reset(){ Object.assign(this, { x: 0, y: 0, vx: 2, vy: 0, on: true, score: 0, embers: 0, f: 0, spikes: [], items: [], genX: 300, trail: [] }); this.y = this.terrain(0); },
-  update(){
-    const slope = (this.terrain(this.x + 2) - this.terrain(this.x - 2)) / 4;   // + = descida
-    if (this.on){
-      this.vx = Math.min(7.5, Math.max(1.6, this.vx + .035 + slope * .16));
-      if (input.pressed){ this.vy = -5.2 - this.vx * .15; this.on = false; }
-    } else { this.vy += input.down && this.vy < 0 ? .2 : .34; }
-    this.x += this.vx;
-    const gy = this.terrain(this.x);
-    if (this.on){
-      const ny = gy;
-      if (ny - this.y > this.vx * .9 && this.vx > 5){ this.on = false; this.vy = slope * this.vx * .5; }   // decola no topo do morro
-      else this.y = ny;
-    } else {
-      this.y += this.vy;
-      if (this.y >= gy){ this.y = gy; this.vy = 0; this.on = true; }
-    }
-    this.f += this.vx;
-    while (this.genX < this.x + 500){
-      this.genX += 140 + R() * 180;
-      if (R() < .6) this.spikes.push({ x: this.genX, w: 8 + (R() * 2 | 0) * 6 });
-      const ex = this.genX + 50 + R() * 40;
-      for (let i = 0; i < 5; i++) this.items.push({ x: ex + i * 10, dy: 10 + Math.sin(i / 4 * 3.14) * 16, got: false });
-    }
-    const me = { x: this.x - 6, y: this.y - 11, w: 12, h: 10 };
-    for (const s of this.spikes) if (hit(me, { x: s.x + 1, y: this.terrain(s.x) - 5, w: s.w - 2, h: 5 })) finish(this);
-    for (const it of this.items) if (!it.got && hit(me, { x: it.x - 3, y: this.terrain(it.x) - it.dy - 3, w: 6, h: 6 })){ it.got = true; this.embers++; }
-    this.spikes = this.spikes.filter(s => s.x > this.x - 200);
-    this.items = this.items.filter(s => s.x > this.x - 200);
-    this.trail.unshift([this.x, this.y]); this.trail.length = Math.min(this.trail.length, 8);
-    this.score = (this.x / 10 | 0) + this.embers * 10;
+/* ---------- 4. BRICKS: quebra-blocos ---------- */
+const BRICKS_ICON = [
+  "................", ".RRR.RRR.RRR.RR.", ".RRR.RRR.RRR.RR.", "................", ".RR.RRR.RRR.RRR.", ".RR.RRR.RRR.RRR.",
+  "................", "................", "..........kk....", ".........kRRk...", ".........kRRk...", "..........kk....",
+  "................", "................", "...kRRRRRRRRk...", "...kkkkkkkkkk..."];
+const bricks = {
+  id: 'bricks', title: 'BRICKS', tag: 'RAQUETE NO MOUSE, CLIQUE LANCA',
+  L: 16, Rt: 232, T: 44, PY: 164,
+  reset(){
+    Object.assign(this, { score: 0, lives: 3, level: 0, px: 124, wide: 0, drops: [], sparks: [] });
+    this.build(); this.serve();
   },
+  build(){
+    this.level++; this.blocks = [];
+    const lv = this.level;
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 12; c++){
+      const k = hash(lv * 97 + r * 13 + c);
+      // padrões diferentes a cada fase
+      const skip = lv % 3 === 2 ? ((r + c) % 2 === 1 && r > 1) : lv % 3 === 0 ? (Math.abs(c - 5.5) < r - 1.5) : false;
+      if (skip) continue;
+      this.blocks.push({ x: this.L + c * 18, y: this.T + 8 + r * 9, w: 16, h: 7, hp: r < 1 + (lv > 1) ? 2 : 1, row: r,
+        drop: k > .9 ? 'W' : k > .84 ? 'M' : null });
+    }
+  },
+  serve(){ this.balls = [{ x: this.px, y: this.PY - 4, vx: 0, vy: 0, stuck: true, trail: [] }]; },
+  pw(){ return this.wide > 0 ? 46 : 30; },
+  update(){
+    const half = this.pw() / 2;
+    let target = input.x;
+    if (input.keys.left) target = this.px - 6; else if (input.keys.right) target = this.px + 6;
+    this.px += (Math.max(this.L + half, Math.min(this.Rt - half, target)) - this.px) * .5;
+    if (this.wide > 0) this.wide--;
+    const spd = Math.min(4.4, 2.5 + this.level * .25 + (72 - this.blocks.length) * .015);
+    for (const b of this.balls){
+      if (b.stuck){
+        b.x = this.px; b.y = this.PY - 4;
+        if (input.pressed){ b.stuck = false; const a = -Math.PI / 2 + (R() - .5) * .6; b.vx = Math.cos(a) * spd; b.vy = Math.sin(a) * spd; }
+        continue;
+      }
+      const sp = Math.hypot(b.vx, b.vy) || 1; b.vx *= spd / sp; b.vy *= spd / sp;
+      b.trail.unshift([b.x, b.y]); b.trail.length = Math.min(b.trail.length, 6);
+      for (let st = 0; st < 3; st++){
+        const ox = b.x, oy = b.y;
+        b.x += b.vx / 3; b.y += b.vy / 3;
+        if (b.x < this.L + 1.5){ b.x = this.L + 1.5; b.vx = Math.abs(b.vx); }
+        if (b.x > this.Rt - 1.5){ b.x = this.Rt - 1.5; b.vx = -Math.abs(b.vx); }
+        if (b.y < this.T + 1.5){ b.y = this.T + 1.5; b.vy = Math.abs(b.vy); }
+        // raquete
+        if (b.vy > 0 && b.y + 1.5 >= this.PY && b.y - 1.5 <= this.PY + 4 && Math.abs(b.x - this.px) <= half + 1.5){
+          const off = (b.x - this.px) / half;              // -1..1 define o ângulo
+          const a = -Math.PI / 2 + off * 1.05;
+          b.vx = Math.cos(a) * spd; b.vy = Math.sin(a) * spd; b.y = this.PY - 1.5;
+          this.burst(b.x, this.PY, 4);
+        }
+        // blocos
+        for (const k of this.blocks){
+          if (k.hp <= 0) continue;
+          if (b.x + 1.5 < k.x || b.x - 1.5 > k.x + k.w || b.y + 1.5 < k.y || b.y - 1.5 > k.y + k.h) continue;
+          if (ox + 1.5 <= k.x || ox - 1.5 >= k.x + k.w) b.vx *= -1; else b.vy *= -1;
+          b.x = ox; b.y = oy;
+          k.hp--; k.flash = 6;
+          if (k.hp <= 0){
+            this.score += 10 * this.level; this.burst(k.x + 8, k.y + 3, 8);
+            if (k.drop) this.drops.push({ x: k.x + 8, y: k.y + 3, t: k.drop });
+          } else this.score += 2;
+          break;
+        }
+      }
+    }
+    this.balls = this.balls.filter(b => b.y < 190);
+    if (!this.balls.length){
+      this.lives--; shake = 5;
+      if (this.lives <= 0){ finish(this); return; }
+      this.serve();
+    }
+    for (const d of this.drops){
+      d.y += .8;
+      if (d.y > this.PY - 3 && d.y < this.PY + 5 && Math.abs(d.x - this.px) < half + 3){
+        d.y = 999;
+        if (d.t === 'W') this.wide = 600;
+        else { const src = this.balls.find(b => !b.stuck) || this.balls[0]; for (const a of [-.5, .5]) this.balls.push({ x: src.x, y: src.y, vx: Math.cos(-Math.PI / 2 + a) * 3, vy: Math.sin(-Math.PI / 2 + a) * 3, stuck: src.stuck, trail: [] }); }
+      }
+    }
+    this.drops = this.drops.filter(d => d.y < 190);
+    for (const k of this.blocks) if (k.flash) k.flash--;
+    this.blocks = this.blocks.filter(k => k.hp > 0 || k.flash);
+    for (const p of this.sparks){ p.x += p.vx; p.y += p.vy; p.vy += .08; p.l--; }
+    this.sparks = this.sparks.filter(p => p.l > 0);
+    if (!this.blocks.some(k => k.hp > 0)){ this.score += 100 * this.level; this.build(); this.drops = []; this.serve(); }
+  },
+  burst(x, y, n){ for (let i = 0; i < n; i++) this.sparks.push({ x, y, vx: (R() - .5) * 2.4, vy: -R() * 2, l: 14 + R() * 10 | 0 }); },
   draw(t){
-    const cam = this.x - 90 - this.vx * 6;
-    sky(cam, t, 140);
-    // terreno
-    for (let sx = 0; sx < GW; sx++){
-      const wx = sx + cam, y = Math.round(this.terrain(wx));
-      g.fillStyle = '#1c0309'; g.fillRect(sx, y, 1, GH - y);
-      g.fillStyle = ((wx / 16 | 0) % 2) ? '#7e1018' : '#5c0c15'; g.fillRect(sx, y, 1, 3);
-      g.fillStyle = '#2c050c'; if (((wx / 12 | 0) + (wx / 40 | 0)) % 3 === 0) g.fillRect(sx, y + 8, 1, 4);
+    sky(t * 6, t, 172);
+    // arena
+    g.fillStyle = 'rgba(12,0,4,.55)'; g.fillRect(this.L - 2, this.T - 2, this.Rt - this.L + 4, 140);
+    g.fillStyle = '#5a0a12'; g.fillRect(this.L - 2, this.T - 2, this.Rt - this.L + 4, 1);
+    g.fillRect(this.L - 2, this.T - 2, 1, 140); g.fillRect(this.Rt + 1, this.T - 2, 1, 140);
+    g.fillStyle = '#e0353c'; g.fillRect(this.L - 2, this.T - 2, 6, 1); g.fillRect(this.Rt - 3, this.T - 2, 6, 1);
+    const ROWS = ['#e0353c', '#c8242c', '#a81c26', '#8e131c', '#74101a', '#5c0c15'];
+    for (const k of this.blocks){
+      if (k.hp <= 0){ g.fillStyle = `rgba(255,200,180,${k.flash / 6})`; g.fillRect(k.x, k.y, k.w, k.h); continue; }
+      g.fillStyle = '#14030a'; g.fillRect(k.x, k.y, k.w, k.h);
+      g.fillStyle = k.flash ? '#ffe4da' : k.hp > 1 ? '#3a0710' : ROWS[k.row];
+      g.fillRect(k.x + 1, k.y + 1, k.w - 2, k.h - 2);
+      g.fillStyle = 'rgba(255,220,210,.35)'; g.fillRect(k.x + 1, k.y + 1, k.w - 2, 1);
+      if (k.hp > 1){ g.fillStyle = '#c8242c'; g.fillRect(k.x + 7, k.y + 2, 2, 3); }   // bloco blindado com runa
+      if (k.drop){ g.fillStyle = '#ffb347'; g.fillRect(k.x + 7, k.y + 3, 2, 1); }
     }
-    for (const s of this.spikes){
-      const x = Math.round(s.x - cam), y = Math.round(this.terrain(s.x));
-      for (let i = 0; i < s.w; i += 4){ g.fillStyle = '#c9b9bf'; g.fillRect(x + i + 1, y - 5, 2, 5); g.fillRect(x + i, y - 2, 4, 2); g.fillStyle = '#ff3b3b'; g.fillRect(x + i + 1, y - 6, 1, 1); }
+    for (const d of this.drops){
+      const x = Math.round(d.x), y = Math.round(d.y);
+      g.fillStyle = '#14030a'; g.fillRect(x - 5, y - 3, 10, 7);
+      g.fillStyle = d.t === 'W' ? '#ff6a3d' : '#ffb347'; g.fillRect(x - 4, y - 2, 8, 5);
+      txt(d.t, x - 3, y - 2, 6, '#14030a');
     }
-    for (const it of this.items){
-      if (it.got) continue;
-      const x = Math.round(it.x - cam), y = Math.round(this.terrain(it.x) - it.dy + Math.sin(t * 5 + it.x) * 1.2);
-      g.fillStyle = 'rgba(255,120,60,.35)'; g.fillRect(x - 3, y - 3, 6, 6);
-      g.fillStyle = '#ffb347'; g.fillRect(x - 1, y - 2, 2, 4); g.fillRect(x - 2, y - 1, 4, 2);
+    for (const p of this.sparks){ g.fillStyle = p.l > 10 ? '#ffb347' : '#e0353c'; g.fillRect(p.x | 0, p.y | 0, 1, 1); }
+    // raquete (lâmina de osso)
+    const w = this.pw(), x = Math.round(this.px - w / 2);
+    g.fillStyle = 'rgba(255,60,50,.25)'; g.fillRect(x - 2, this.PY - 2, w + 4, 8);
+    g.fillStyle = '#14030a'; g.fillRect(x, this.PY, w, 4);
+    g.fillStyle = '#c9b9bf'; g.fillRect(x + 1, this.PY + 1, w - 2, 2);
+    g.fillStyle = '#e0353c'; g.fillRect(x + w / 2 - 3 | 0, this.PY + 1, 6, 2);
+    g.fillStyle = '#ffe4da'; g.fillRect(x + 2, this.PY + 1, w - 4, 1);
+    // bolas (brasas)
+    for (const b of this.balls){
+      b.trail.forEach(([tx, ty], i) => { g.fillStyle = `rgba(255,90,60,${.35 - i * .05})`; g.fillRect(Math.round(tx) - 1, Math.round(ty) - 1, 2, 2); });
+      const bx = Math.round(b.x), by = Math.round(b.y);
+      g.fillStyle = 'rgba(255,80,50,.35)'; g.fillRect(bx - 3, by - 3, 6, 6);
+      g.fillStyle = '#ff6a3d'; g.fillRect(bx - 2, by - 1, 4, 2); g.fillRect(bx - 1, by - 2, 2, 4);
+      g.fillStyle = '#ffe4da'; g.fillRect(bx - 1, by - 1, 1, 1);
     }
-    // rastro de velocidade
-    if (this.vx > 4.5) this.trail.forEach(([x, y], i) => { if (i % 2){ g.globalAlpha = .25 * (1 - i / 8); g.drawImage(FOX[0], Math.round(x - cam - 8), Math.round(y - 12)); } });
-    g.globalAlpha = 1;
-    const ang = this.on ? Math.atan((this.terrain(this.x + 3) - this.terrain(this.x - 3)) / 6) : Math.max(-.4, Math.min(.5, this.vy * .08));
-    g.save(); g.translate(Math.round(this.x - cam), Math.round(this.y)); g.rotate(ang);
-    g.drawImage(FOX[this.on ? (this.f / 10 | 0) % 2 : 0], -8, -12); g.restore();
-    txt('BRASAS ' + this.embers, 14, 40, 8, '#ffb347');
-    // velocímetro
-    g.fillStyle = '#300610'; g.fillRect(14, 52, 50, 3); g.fillStyle = '#ff4a3c'; g.fillRect(14, 52, Math.round(this.vx / 7.5 * 50), 3);
+    txt('VIDAS ' + this.lives + '   FASE ' + this.level, 70, 28, 8, '#ff8a7a');
+    if (this.state === 'play' && this.balls.some(b => b.stuck) && (t * 2 | 0) % 2) txt('CLIQUE PARA LANCAR', 124, 140, 8, '#ffe4da', 'center');
   }
 };
 
@@ -549,7 +609,7 @@ const GAMES = [
   { game: raptor, name: 'RAPTOR', icon: RAPTOR_TOP.concat([".....kRk.kRk....", ".....kRk..kRk...", "....kRk....kk...", "....kk.........."]) },
   { game: crow, name: 'CROW', icon: ["....kk..........", "....kdk.........", ".....kdk........", "......kdkk......", ".......kddkkk...", "..kk..kdddddkk..", ".kdddkddddddeko.", "..kkkdddddddkoo.", "....kdddddddk...", ".....kkdddkk....", "......k..k......"] },
   { game: knight, name: 'KNIGHT', icon: KNIGHT_TOP.concat(["..kgk.kgk...", "..kgk.kgk...", "..kkk.kkk..."]) },
-  { game: fox, name: 'FOX', icon: FOX_TOP.concat(["....kokkkkkok...", "...kok.....kok..", "...kk.......kk.."]) }];
+  { game: bricks, name: 'BRICKS', icon: BRICKS_ICON }];
 
 /* =====================================================================
    Menu
