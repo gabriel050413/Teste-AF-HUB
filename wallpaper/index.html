@@ -161,49 +161,59 @@ void main(){
 
   /* ---------- gotas/bolhas no vidro (clique) ---------- */
   vec2 p = vec2(s.x * aspect, s.y);
-  vec2 off = vec2(0.); float spec = 0., rim = 0., shade = 0.;
+  vec2 off = vec2(0.);
+  float spec = 0., rim = 0., shadow = 0., caus = 0., outline = 0., inside = 0.;
   for (int i = 0; i < ${MAX_RIP}; i++){
     vec4 R = uRip[i];
     if (R.w <= 0.) continue;
     float age = uTime - R.z;
-    if (age < 0. || age > 4.6) continue;
+    if (age < 0. || age > 5.4) continue;
     vec2 c = vec2(R.x * aspect, R.y);
     vec2 d = p - c; float dl = length(d);
     float grow = smoothstep(0., .16, age);
     float wob  = 1. + .08 * sin(age * 19.) * exp(-age * 3.);
-    float rad  = .052 * R.w * grow * wob * (1. - .8 * smoothstep(.8, 3., age));
-    float fade = 1. - smoothstep(2.1, 3.3, age);
-    // bolha principal (lente)
+    float rad  = .058 * R.w * grow * wob * (1. - .8 * smoothstep(1.4, 3.6, age));
+    float fade = 1. - smoothstep(2.8, 3.9, age);
+    // bolha principal: gota d'água no vidro
     if (rad > 0.001){
       float q = dl / rad;
+      // sombra da gota no vidro (deslocada p/ baixo-direita)
+      float qs = length(p - c - vec2(.1, .16) * rad) / rad;
+      shadow += (1. - smoothstep(.8, 1.2, qs)) * smoothstep(.95, 1.05, q) * .4 * fade;
       if (q < 1.){
         float h = sqrt(1. - q*q);
-        off  -= d * (1. - h * .35) * .55 * fade;
-        shade += (1. - h) * .18 * fade;
-        vec2 hp = c + vec2(-.38, -.42) * rad;
-        spec += smoothstep(.32 * rad, 0., length(p - hp)) * .85 * fade;
-        spec += smoothstep(.12 * rad, 0., length(p - (c + vec2(.3, .45) * rad))) * .35 * fade;
+        // refração: mostra a cena invertida e reduzida, como uma gota de verdade
+        off -= d * (3.2 + 2.2 * (1. - h)) * fade;
+        inside += fade;
+        rim += smoothstep(.55, 1., q) * fade;                                  // borda escura
+        vec2 n = d / max(dl, 1e-5);
+        caus += smoothstep(.45, .92, q) * (1. - smoothstep(.92, 1., q))
+              * smoothstep(.1, .9, dot(n, normalize(vec2(.45, .9)))) * fade;   // cáustica embaixo
+        spec += smoothstep(.3 * rad, .06 * rad, length((p - (c + vec2(-.36, -.42) * rad)) * vec2(1., 1.4))) * fade;
+        spec += smoothstep(.09 * rad, .0, length(p - (c + vec2(-.08, -.6) * rad))) * .7 * fade;
       }
-      rim += smoothstep(.78, .97, q) * (1. - smoothstep(.97, 1.06, q)) * fade;
+      outline += exp(-pow((dl - rad) * 1100., 2.)) * fade;                    // contorno fino brilhante
     }
     // onda que se espalha pelo vidro
     float rr = age * .42;
     float ring = exp(-pow((dl - rr) * 38., 2.)) * (1. - smoothstep(0., 1.5, age));
     off += (dl > 0. ? d / dl : vec2(0.)) * ring * .012 * sin(dl * 140. - age * 22.);
     // gotinhas que escorrem quando a bolha se desfaz
-    float br = smoothstep(1.5, 2.1, age) * (1. - smoothstep(3.4, 4.6, age));
+    float br = smoothstep(2.2, 2.8, age) * (1. - smoothstep(4.2, 5.4, age));
     if (br > 0.){
       for (int k = 0; k < 6; k++){
         float fk = float(k);
         float a = fk * 1.047 + hash(vec2(R.z, fk)) * .8;
-        float fall = pow(max(age - 1.55, 0.), 2.) * (.035 + .05 * hash(vec2(fk, R.z)));
+        float fall = pow(max(age - 2.25, 0.), 2.) * (.035 + .05 * hash(vec2(fk, R.z)));
         vec2 dc = c + vec2(cos(a), sin(a) * .8) * .05 * R.w * (.55 + .5 * hash(vec2(fk, 9.))) + vec2(0., fall);
         float dr = .011 * R.w * (.6 + .6 * hash(vec2(fk, 2.))) * br;
         vec2 dd = p - dc; float q2 = length(dd) / dr;
         if (q2 < 1.){
-          off -= dd * (1. - sqrt(1. - q2*q2) * .3) * .6;
-          spec += smoothstep(.35, 0., length(dd / dr - vec2(-.35, -.4))) * .6 * br;
-          shade += (1. - sqrt(1. - q2*q2)) * .2 * br;
+          float h2 = sqrt(1. - q2*q2);
+          off -= dd * (3. + 2. * (1. - h2)) * br;
+          inside += br;
+          rim += smoothstep(.5, 1., q2) * br;
+          spec += smoothstep(.38, .05, length(dd / dr - vec2(-.35, -.4))) * br;
         }
       }
     }
@@ -266,9 +276,13 @@ void main(){
   col += o * sheen * vec3(.06, .02, .02);
 
   /* ---------- sombreamento das gotas ---------- */
-  col *= 1. - shade;
-  col = col * (1. - rim * .28) + rim * vec3(.18, .06, .05);
-  col += spec * vec3(1., .9, .88);
+  inside = min(inside, 1.); rim = min(rim, 1.);
+  col *= 1. - min(shadow, .6);
+  col *= 1. + inside * .12;
+  col = mix(col, col * .35, rim * .8);
+  col += min(caus, 1.) * vec3(1., .6, .55) * .5;
+  col += min(outline, 1.) * vec3(1., .75, .7) * .4;
+  col += min(spec, 1.) * vec3(1., .96, .94);
 
   /* ---------- flicker raro ---------- */
   if (uFlicker > 0.){
