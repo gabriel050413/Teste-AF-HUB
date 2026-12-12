@@ -1,0 +1,11 @@
+{
+  "title": "Blood Moon Arcade",
+  "description": "Floresta vermelha animada com menu de 4 jogos arcade em pixel art (RAPTOR, CROW, KNIGHT, FOX) sob a lua de sangue. Clique num botão e a floresta vira o jogo; clique de novo para voltar.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.gif",
+  "tags": ["Game", "Pixel art"],
+  "contentrating": "Everyone",
+  "visibility": "private",
+  "general": { "properties": {} }
+}
