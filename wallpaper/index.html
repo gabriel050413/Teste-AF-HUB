@@ -93,7 +93,7 @@
    Configurações (alteráveis pelo painel do Wallpaper Engine)
    ========================================================================= */
 const cfg = {
-  rain: 0.6, parallax: 1.0, flicker: true, petals: true,
+  rain: 0.6, parallax: 1.0, thunder: true, petals: true,
   seconds: true, hour12: false, music: true, lang: 'pt'
 };
 
@@ -113,7 +113,8 @@ precision highp float;
 varying vec2 vUv;
 uniform sampler2D uTex, uMask;
 uniform vec2  uRes, uImg, uMouse;
-uniform float uTime, uBlink, uFlicker, uRain, uPar;
+uniform float uTime, uBlink, uFlash, uRain, uPar;
+uniform vec3  uBolt;
 uniform vec4  uRip[${MAX_RIP}];
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -162,7 +163,6 @@ void main(){
   /* ---------- gotas/bolhas no vidro (clique) ---------- */
   vec2 p = vec2(s.x * aspect, s.y);
   vec2 off = vec2(0.);
-  float spec = 0., rim = 0., shadow = 0., caus = 0., outline = 0., inside = 0.;
   for (int i = 0; i < ${MAX_RIP}; i++){
     vec4 R = uRip[i];
     if (R.w <= 0.) continue;
@@ -174,25 +174,13 @@ void main(){
     float wob  = 1. + .08 * sin(age * 19.) * exp(-age * 3.);
     float rad  = .058 * R.w * grow * wob * (1. - .8 * smoothstep(1.4, 3.6, age));
     float fade = 1. - smoothstep(2.8, 3.9, age);
-    // bolha principal: gota d'água no vidro
+    // bolha: só a distorção (lente invisível, sem borda)
     if (rad > 0.001){
       float q = dl / rad;
-      // sombra da gota no vidro (deslocada p/ baixo-direita)
-      float qs = length(p - c - vec2(.1, .16) * rad) / rad;
-      shadow += (1. - smoothstep(.8, 1.2, qs)) * smoothstep(.95, 1.05, q) * .4 * fade;
       if (q < 1.){
-        float h = sqrt(1. - q*q);
-        // refração: mostra a cena invertida e reduzida, como uma gota de verdade
-        off -= d * (3.2 + 2.2 * (1. - h)) * fade;
-        inside += fade;
-        rim += smoothstep(.55, 1., q) * fade;                                  // borda escura
-        vec2 n = d / max(dl, 1e-5);
-        caus += smoothstep(.45, .92, q) * (1. - smoothstep(.92, 1., q))
-              * smoothstep(.1, .9, dot(n, normalize(vec2(.45, .9)))) * fade;   // cáustica embaixo
-        spec += smoothstep(.3 * rad, .06 * rad, length((p - (c + vec2(-.36, -.42) * rad)) * vec2(1., 1.4))) * fade;
-        spec += smoothstep(.09 * rad, .0, length(p - (c + vec2(-.08, -.6) * rad))) * .7 * fade;
+        float w = (1. - q*q); w *= w;
+        off -= d * .75 * w * fade;
       }
-      outline += exp(-pow((dl - rad) * 1100., 2.)) * fade;                    // contorno fino brilhante
     }
     // onda que se espalha pelo vidro
     float rr = age * .42;
@@ -209,11 +197,8 @@ void main(){
         float dr = .011 * R.w * (.6 + .6 * hash(vec2(fk, 2.))) * br;
         vec2 dd = p - dc; float q2 = length(dd) / dr;
         if (q2 < 1.){
-          float h2 = sqrt(1. - q2*q2);
-          off -= dd * (3. + 2. * (1. - h2)) * br;
-          inside += br;
-          rim += smoothstep(.5, 1., q2) * br;
-          spec += smoothstep(.38, .05, length(dd / dr - vec2(-.35, -.4))) * br;
+          float w2 = 1. - q2*q2; w2 *= w2;
+          off -= dd * .8 * w2 * br;
         }
       }
     }
@@ -275,22 +260,25 @@ void main(){
   float sheen = smoothstep(.12, 0., abs(dot(s - .5 - uMouse * .25, vec2(.78, .62))));
   col += o * sheen * vec3(.06, .02, .02);
 
-  /* ---------- sombreamento das gotas ---------- */
-  inside = min(inside, 1.); rim = min(rim, 1.);
-  col *= 1. - min(shadow, .6);
-  col *= 1. + inside * .12;
-  col = mix(col, col * .35, rim * .8);
-  col += min(caus, 1.) * vec3(1., .6, .55) * .5;
-  col += min(outline, 1.) * vec3(1., .75, .7) * .4;
-  col += min(spec, 1.) * vec3(1., .96, .94);
-
-  /* ---------- flicker raro ---------- */
-  if (uFlicker > 0.){
-    float sh = uFlicker * .0035;
-    col.r = mix(col.r, texture2D(uTex, uv + vec2(sh, 0.)).r, .7);
-    col.b = mix(col.b, texture2D(uTex, uv - vec2(sh, 0.)).b, .7);
-    col *= 1. - uFlicker * .38;
-    col += uFlicker * .04 * step(.5, fract(s.y * uRes.y * .25));
+  /* ---------- trovão: relâmpago + flash branco ---------- */
+  if (uFlash > 0.){
+    float bx = uBolt.x, sd = uBolt.y;
+    float yEnd = .5 + .08 * hash(vec2(sd, 4.));
+    float xl = bx + (noise(vec2(uv.y * 9., sd)) - .5) * .09 + (noise(vec2(uv.y * 38., sd + 7.)) - .5) * .022;
+    float along = smoothstep(0., .05, uv.y) * (1. - smoothstep(yEnd - .12, yEnd, uv.y));
+    float dx = abs(uv.x - xl);
+    // galho
+    float yb = .18 + .15 * hash(vec2(sd, 9.));
+    float xb = xl + (uv.y - yb) * (hash(vec2(sd, 2.)) > .5 ? .35 : -.35) + (noise(vec2(uv.y * 30., sd + 3.)) - .5) * .02;
+    float alongB = step(yb, uv.y) * (1. - smoothstep(yb + .05, yb + .2, uv.y));
+    float dB = abs(uv.x - xb);
+    float bolt = (smoothstep(.0022, .0, dx) + exp(-dx * 90.) * .45) * along
+               + (smoothstep(.0014, .0, dB) + exp(-dB * 120.) * .3) * alongB;
+    col += o * bolt * uBolt.z * vec3(1., .95, 1.) * 1.6;
+    // flash branco: céu estoura, sala recebe luz fria
+    float lum = dot(col, vec3(.3, .59, .11));
+    col = mix(col, vec3(lum), uFlash * o * .55);
+    col += uFlash * (o * vec3(.62, .6, .66) + (1. - o) * vec3(.16, .15, .19));
   }
 
   /* ---------- vinheta + grão ---------- */
@@ -335,7 +323,7 @@ function initGL(){
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(prog, 'aPos');
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  ['uTex','uMask','uRes','uImg','uMouse','uTime','uBlink','uFlicker','uRain','uPar','uRip'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+  ['uTex','uMask','uRes','uImg','uMouse','uTime','uBlink','uFlash','uBolt','uRain','uPar','uRip'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
   gl.uniform1i(U.uTex, 0); gl.uniform1i(U.uMask, 1);
   gl.uniform2f(U.uImg, 1344, 756);
   loadTex(0, 'scene.jpg'); loadTex(1, 'mask.png');
@@ -399,7 +387,7 @@ addEventListener('mousedown', e => {
 });
 
 /* =========================================================================
-   Piscar e flicker
+   Piscar e trovão
    ========================================================================= */
 const t0 = performance.now();
 const now = () => (performance.now() - t0) / 1000;
@@ -418,18 +406,29 @@ function blinkValue(t){
   if (blinkSeq.length && t - blinkSeq[blinkSeq.length - 1] > .25) blinkSeq = [];
   return Math.max(0, Math.min(1, b)) ** .8;
 }
-let flickAt = 6 + Math.random() * 6, flickPulses = [];
-function flickerValue(t){
-  if (!cfg.flicker) return 0;
-  if (t >= flickAt){
-    const n = 2 + (Math.random() * 3 | 0); let s = t;
-    flickPulses = [];
-    for (let i = 0; i < n; i++){ const d = .03 + Math.random() * .06; flickPulses.push([s, d, .4 + Math.random() * .6]); s += d + .02 + Math.random() * .09; }
-    flickAt = t + 11 + Math.random() * 16;
+// trovão: a cada 14–40 s, sequência de flashes brancos com relâmpago no céu
+let thunderAt = 5 + Math.random() * 5, th = { pulses: [], x: .7, seed: 0, start: -9 };
+function thunderValue(t){
+  const out = { flash: 0, bolt: 0, x: th.x, seed: th.seed };
+  if (!cfg.thunder) return out;
+  if (t >= thunderAt){
+    th.start = t; th.seed = Math.random() * 100;
+    th.x = Math.random() < .5 ? .22 + Math.random() * .16 : .64 + Math.random() * .3;   // longe da menina
+    th.pulses = [[0, .07, 1], [.11, .05, .55], [.2, .09, .9]];
+    if (Math.random() < .5) th.pulses.push([.38 + Math.random() * .1, .06, .6]);
+    thunderAt = t + 14 + Math.random() * 26;
   }
+  const d = t - th.start;
+  if (d < 0 || d > 2) return out;
   let f = 0;
-  for (const [s, d, a] of flickPulses) if (t >= s && t < s + d) f = a;
-  return f;
+  for (const [s0, len, a] of th.pulses){
+    if (d >= s0 && d < s0 + len) f = Math.max(f, a * (.75 + .25 * Math.random()));
+    else if (d >= s0 + len) f = Math.max(f, a * .35 * Math.exp(-(d - s0 - len) * 7));   // brilho residual
+  }
+  out.flash = Math.min(1, f) * .85;
+  out.bolt = d < .5 ? Math.min(1, f * 1.3) : 0;
+  out.x = th.x; out.seed = th.seed;
+  return out;
 }
 
 /* =========================================================================
@@ -507,7 +506,7 @@ window.wallpaperPropertyListener = {
   applyUserProperties(p){
     if (p.rain) cfg.rain = p.rain.value / 100;
     if (p.parallax) cfg.parallax = p.parallax.value / 100;
-    if (p.flicker) cfg.flicker = p.flicker.value;
+    if (p.thunder) cfg.thunder = p.thunder.value;
     if (p.petals) cfg.petals = p.petals.value;
     if (p.showseconds) cfg.seconds = p.showseconds.value;
     if (p.hour12) cfg.hour12 = p.hour12.value;
@@ -538,7 +537,9 @@ function frame(){
     gl.uniform2f(U.uMouse, mouse.x, mouse.y);
     gl.uniform1f(U.uTime, t);
     gl.uniform1f(U.uBlink, blinkValue(t));
-    gl.uniform1f(U.uFlicker, flickerValue(t));
+    const th = thunderValue(t);
+    gl.uniform1f(U.uFlash, th.flash);
+    gl.uniform3f(U.uBolt, th.x, th.seed, th.bolt);
     gl.uniform1f(U.uRain, cfg.rain);
     gl.uniform1f(U.uPar, cfg.parallax);
     gl.uniform4fv(U.uRip, ripples);

@@ -1,6 +1,6 @@
 {
   "title": "Crimson Rain — Relógio + Música",
-  "description": "Cena vermelha animada: cabelo ao vento, piscadas, chuva, céu vivo, flicker raro, paralaxe com o mouse e bolhas d'água no vidro ao clicar. Relógio na fonte Anurati e a música que está tocando no PC.",
+  "description": "Cena vermelha animada: cabelo ao vento, piscadas, chuva, céu vivo, trovões com flash branco, paralaxe com o mouse e distorção de gota d'água no vidro ao clicar. Relógio na fonte Anurati e a música que está tocando no PC.",
   "type": "web",
   "file": "index.html",
   "preview": "preview.gif",
@@ -12,7 +12,7 @@
     "properties": {
       "rain":        { "order": 1, "text": "Chuva (intensidade)", "type": "slider", "min": 0, "max": 100, "value": 60, "editable": true },
       "parallax":    { "order": 2, "text": "Movimento da câmera (mouse)", "type": "slider", "min": 0, "max": 200, "value": 100, "editable": true },
-      "flicker":     { "order": 3, "text": "Flicker raro", "type": "bool", "value": true },
+      "thunder":     { "order": 3, "text": "Trovões (flash branco)", "type": "bool", "value": true },
       "petals":      { "order": 4, "text": "Pétalas flutuando", "type": "bool", "value": true },
       "showseconds": { "order": 5, "text": "Mostrar segundos", "type": "bool", "value": true },
       "hour12":      { "order": 6, "text": "Formato 12h", "type": "bool", "value": false },

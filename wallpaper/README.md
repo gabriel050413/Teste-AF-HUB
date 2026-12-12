@@ -9,10 +9,10 @@ Wallpaper **web** (HTML + WebGL), com tudo calculado em tempo real:
 | Céu animado | nuvens e raios de luz em movimento lento |
 | Chuva | 3 camadas de chuva, só do lado de fora do vidro |
 | Lanternas | tremulam de leve |
-| Flicker | raro, a cada 11–27 s, com uma leve separação de cores |
+| Trovão | a cada 14–40 s, um relâmpago no céu com flashes brancos piscando |
 | Pétalas | flutuando com o vento |
 | Mouse | a câmera inclina na direção do mouse, com paralaxe em profundidade (a menina se move mais que o fundo) |
-| Clique | uma bolha d'água aparece no vidro, se espalha e se desfaz em gotinhas que escorrem |
+| Clique | o vidro distorce como se uma gota d'água batesse ali (sem bolha visível), a onda se espalha e a distorção escorre e some |
 | Relógio | hora exata (com segundos), dia da semana, dia, mês e ano, na fonte **Anurati** |
 | Música | canto inferior esquerdo, com capa, título, artista, barra de progresso e estado tocando/pausado |
 
@@ -21,7 +21,7 @@ Wallpaper **web** (HTML + WebGL), com tudo calculado em tempo real:
 1. Copie a pasta `wallpaper/` inteira para o PC.
 2. No Wallpaper Engine: **Wallpaper Editor → Create Wallpaper** → selecione o arquivo `index.html`
    *(ou coloque a pasta em `...\steamapps\common\wallpaper_engine\projects\myprojects\` e ela aparece na lista).*
-3. Pronto. As opções (chuva, câmera, flicker, pétalas, segundos, 12h, música, idioma) ficam no painel lateral.
+3. Pronto. As opções (chuva, câmera, trovões, pétalas, segundos, 12h, música, idioma) ficam no painel lateral.
 
 ## Fonte Anurati
 
